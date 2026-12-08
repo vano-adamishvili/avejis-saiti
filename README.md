@@ -85,7 +85,9 @@ npm run deploy
 3. Cloudflare მოგცემთ ორ nameserver-ს — რეგისტრატორის პანელში ჩაანაცვლეთ ძველი nameserver-ები ამით. ცვლილებას შეიძლება რამდენიმე საათი დასჭირდეს.
 4. Workers & Pages → `avejis-saiti` → Settings → Domains & Routes → Add → Custom domain → `თქვენი-დომენი.ge` (და სურვილისამებრ `www.თქვენი-დომენი.ge`).
 
-ბმულები ავტომატურად ახალ დომენზე აეწყობა. Facebook-ზე უკვე გაზიარებული `workers.dev` ბმულებიც გააგრძელებს მუშაობას.
+5. `wrangler.jsonc`-ში შეცვალეთ ერთი მნიშვნელობა — `vars.PUBLIC_ORIGIN` (მაგ. `https://თქვენი-დომენი.ge`). აქედან იგება canonical, sitemap.xml, robots.txt, Open Graph და WhatsApp-ის შეტყობინების ბმულები.
+
+Facebook-ზე უკვე გაზიარებული `workers.dev` ბმულებიც გააგრძელებს მუშაობას.
 
 ## 6. რა შეიძლება ღირდეს
 
@@ -100,6 +102,13 @@ npm run deploy
 | GitHub პირადი რეპოზიტორია | უფასო. |
 
 ზუსტი და მიმდინარე ფასები: [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [D1](https://developers.cloudflare.com/d1/platform/pricing/), [KV](https://developers.cloudflare.com/kv/platform/pricing/), [R2](https://developers.cloudflare.com/r2/pricing/), [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/).
+
+## ტექსტები Google-ისთვის
+
+- **პროექტი** (ადმინი → პროექტი): „მოკლე აღწერა“ ჩანს გალერეის გვერდით (2–3 წინადადება); „აღწერა Google-ისთვის“ ჩანს ძიების შედეგებში და გაზიარებისას. თითოეული ფოტოს ქვეშ ველში მოკლედ დაწერეთ, რა ჩანს ფოტოზე — ეს არის ფოტოს alt ტექსტი.
+- **კატეგორია** (ადმინი → კატეგორიები): სათაური (მაგ. „სამზარეულოები შეკვეთით“) და მოკლე შესავალი.
+- **მთავარი გვერდი** (ადმინი → საიტის პარამეტრები): სათაური ბრაუზერის ჩანართისთვის, H1, ქვესათაური და აღწერა საძიებო სისტემებისთვის.
+- მასალა (მაგ. „მუხა“) დაწერეთ მხოლოდ მაშინ, თუ ზუსტად იცით; სხვა შემთხვევაში — „ხისფერი“.
 
 ## მთავარი გვერდის გარეკანი
 

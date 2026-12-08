@@ -86,12 +86,14 @@
     if (file.type && !/^image\//.test(file.type)) return Promise.reject(new Error('ეს ფაილი ფოტო არ არის'));
     return decode(file).then(function (src) {
       // lg — გადიდებისთვის, md — პროექტის გვერდი/ტელეფონი, sm — ბარათები და მინიატურები
-      return Promise.all([resize(src, 2000, 0.85), resize(src, 1080, 0.8, true), resize(src, 640, 0.7, true)]);
+      // xs — გალერეის პატარა მინიატურები და სარჩევი
+      return Promise.all([resize(src, 2000, 0.85), resize(src, 1080, 0.8, true), resize(src, 640, 0.7, true), resize(src, 320, 0.7, true)]);
     }).then(function (r) {
       var fd = new FormData();
       fd.append('lg', r[0].blob, 'lg.jpg');
       fd.append('md', r[1].blob, 'md.jpg');
       fd.append('sm', r[2].blob, 'sm.jpg');
+      fd.append('xs', r[3].blob, 'xs.jpg');
       fd.append('width', r[0].width);
       fd.append('height', r[0].height);
       return fd;
@@ -255,7 +257,7 @@
   }
 
   function renderEditor(data, justPublished) {
-    var p = data.project || { title: '', category_id: '', description: '', material: '', color: '', dimensions: '', details: '', status: 'draft', featured: 0, slug: '' };
+    var p = data.project || { title: '', category_id: '', description: '', meta_description: '', material: '', color: '', dimensions: '', details: '', status: 'draft', featured: 0, slug: '' };
     var photos = data.photos || [];
     var isNew = !p.id;
     var url = p.slug ? location.origin + '/projects/' + p.slug : '';
@@ -271,6 +273,9 @@
       '<label for="f-title">სათაური *</label><input id="f-title" type="text" maxlength="200" required value="' + esc(p.title) + '" placeholder="მაგ.: მუქი სამზარეულო კუნძულით">' +
       '<label for="f-cat">კატეგორია</label><select id="f-cat">' + opts + '</select>' +
       '<label for="f-desc">მოკლე აღწერა <span class="hint">(არასავალდებულო)</span></label><textarea id="f-desc" maxlength="5000">' + esc(p.description) + '</textarea>' +
+      '<p class="hint">ჩანს გალერეის გვერდით. 2–3 წინადადება: რა არის, რა ფერისაა, რა დეტალებია. მასალა დაწერეთ მხოლოდ თუ ზუსტად იცით.</p>' +
+      '<label for="f-meta">აღწერა Google-ისთვის <span class="hint">(არასავალდებულო, ≈150 სიმბოლო)</span></label><textarea id="f-meta" maxlength="300" rows="3">' + esc(p.meta_description || '') + '</textarea>' +
+      '<p class="hint">ჩანს ძიების შედეგებში და გაზიარებისას. თუ ცარიელია, გამოიყენება მოკლე აღწერა.</p>' +
       '<details' + (hasDetails ? ' open' : '') + '><summary>დამატებითი დეტალები (მასალა, ფერი, ზომები)</summary>' +
       '<p class="hint">საიტზე გამოჩნდება მხოლოდ შევსებული ველები.</p>' +
       '<label for="f-mat">მასალა</label><input id="f-mat" type="text" value="' + esc(p.material) + '">' +
@@ -287,7 +292,8 @@
       '<div class="uploads" id="uploads"></div>' +
       '<div class="photos" id="photos">' + photos.map(function (ph, i) {
         var cover = ph.id === p.cover_photo_id;
-        return '<div class="ph' + (cover ? ' is-cover' : '') + '" data-id="' + ph.id + '"><img src="' + esc(img(ph.key_sm)) + '" alt="" loading="lazy">' +
+        return '<div class="ph' + (cover ? ' is-cover' : '') + '" data-id="' + ph.id + '"><img src="' + esc(img(ph.key_xs || ph.key_sm)) + '" alt="" loading="lazy">' +
+          '<input type="text" class="ph-alt" data-alt-id="' + ph.id + '" maxlength="200" value="' + esc(ph.alt || '') + '" placeholder="რა ჩანს ფოტოზე?" aria-label="ფოტო ' + (i + 1) + '-ის აღწერა">' +
           (cover ? '<span class="cover-tag">ყდა</span>' : '') + '<span class="num">' + (i + 1) + '</span>' +
           '<div class="tools">' +
           (cover ? '<button class="btn" disabled>★ ყდაა</button>' : '<button class="btn" data-act="cover">☆ ყდად</button>') +
@@ -298,7 +304,7 @@
           '<button class="btn btn-danger" data-act="delete" style="grid-column:1/-1">წაშლა</button>' +
           '</div></div>';
       }).join('') + '</div>' +
-      (photos.length ? '<p class="hint">„ყდა“ — მთავარი ფოტო: ჩანს ბარათზე, პროექტის თავში და Facebook-ზე გაზიარებისას. „დეტალი“ — ახლო კადრი (მასალა, სახელური, შიდა თაროები), რომელიც მთავარ გვერდზე ყდის გვერდით ჩანს. თუ დეტალი არ არის არჩეული და ყდა მაღალი ხარისხისაა, ნაჩვენები იქნება ყდის გადიდებული ფრაგმენტი ფოკუსის წერტილთან.</p>' : '') +
+      (photos.length ? '<p class="hint">ფოტოს ქვეშ ველში მოკლედ დაწერეთ, რა ჩანს (მაგ.: „კუნძული და ხისფერი ზედა კარადები ახლოდან“) — ეს ტექსტი Google-ს და უსინათლო სტუმრებს ეხმარება. ინახება ღილაკით „შენახვა“.</p><p class="hint">„ყდა“ — მთავარი ფოტო: ჩანს ბარათზე, პროექტის თავში და Facebook-ზე გაზიარებისას. „დეტალი“ — ახლო კადრი (მასალა, სახელური, შიდა თაროები), რომელიც მთავარ გვერდზე ყდის გვერდით ჩანს. თუ დეტალი არ არის არჩეული და ყდა მაღალი ხარისხისაა, ნაჩვენები იქნება ყდის გადიდებული ფრაგმენტი ფოკუსის წერტილთან.</p>' : '') +
       '</section>' +
       (photos.length ? focusCard(p, photos) : '') +
       (isNew ? '' : '<section class="card"><h2>პროექტის წაშლა</h2><button class="btn btn-danger" id="del">პროექტის წაშლა</button></section>') +
@@ -311,16 +317,21 @@
 
     var form = $('#pform');
     form.addEventListener('input', function () { dirty = true; });
+    var phBox = $('#photos');
+    if (phBox) phBox.addEventListener('input', function (e) { if (e.target.classList.contains('ph-alt')) dirty = true; });
     bindFocus(function () { dirty = true; });
 
     function collect() {
       var b = {
-        title: $('#f-title').value.trim(), category_id: $('#f-cat').value || null, description: $('#f-desc').value,
+        title: $('#f-title').value.trim(), category_id: $('#f-cat').value || null, description: $('#f-desc').value, meta_description: $('#f-meta').value,
         material: $('#f-mat').value, color: $('#f-col').value, dimensions: $('#f-dim').value, details: $('#f-det').value,
         featured: $('#f-feat').checked,
       };
       var fz = $('#f-focus');
       if (fz) b.cover_focus = fz.value;
+      var alts = {};
+      $$('.ph-alt').forEach(function (x) { alts[x.dataset.altId] = x.value; });
+      if (Object.keys(alts).length) b.photo_alts = alts;
       var slug = $('#f-slug');
       if (slug && slug.value.trim() && slug.value.trim() !== p.slug) b.slug = slug.value.trim();
       return b;
@@ -425,7 +436,11 @@
         var pending = clearUploads ? null : $('#uploads').innerHTML;
         var keepDirty = dirty, vals = dirty ? collect() : null;
         renderEditor(d);
-        if (keepDirty && vals) { $('#f-title').value = vals.title; $('#f-desc').value = vals.description; dirty = true; }
+        if (keepDirty && vals) {
+          $('#f-title').value = vals.title; $('#f-desc').value = vals.description; $('#f-meta').value = vals.meta_description;
+          if (vals.photo_alts) $$('.ph-alt').forEach(function (x) { if (x.dataset.altId in vals.photo_alts) x.value = vals.photo_alts[x.dataset.altId]; });
+          dirty = true;
+        }
         if (pending) $$('.up.done', $('#uploads')).forEach(function (x) { x.remove(); });
       });
     }
@@ -494,8 +509,10 @@
       cats.map(function (c, i) {
         var im = c.image_key || c.fallback_sm;
         return '<div class="cat-row" data-id="' + c.id + '">' + (im ? '<img src="' + esc(img(im)) + '" alt="">' : '<span class="noimg"></span>') +
-          '<div><div class="row"><input type="text" class="grow" value="' + esc(c.name) + '" aria-label="სახელი"><button class="btn btn-sm" data-a="save">შენახვა</button></div>' +
-          '<p class="hint">/category/' + esc(c.slug) + ' · ' + c.count + ' გამოქვეყნებული' + (c.image_key ? ' · საკუთარი ფოტო' : '') + '</p>' +
+          '<div><div class="row"><input type="text" class="grow cat-name" value="' + esc(c.name) + '" aria-label="სახელი"><button class="btn btn-sm" data-a="save">შენახვა</button></div>' +
+          '<label class="hint" for="ct-' + c.id + '">სათაური კატეგორიის გვერდზე (მაგ.: „სამზარეულოები შეკვეთით“)</label><input type="text" id="ct-' + c.id + '" class="cat-title" maxlength="120" value="' + esc(c.title || '') + '">' +
+          '<label class="hint" for="ci-' + c.id + '">მოკლე შესავალი (2–3 წინადადება ამ კატეგორიის ნამუშევრებზე)</label><textarea id="ci-' + c.id + '" class="cat-intro" maxlength="1000" rows="3">' + esc(c.intro || '') + '</textarea>' +
+          '<p class="hint">ტექსტები ინახება ღილაკით „შენახვა“. /category/' + esc(c.slug) + ' · ' + c.count + ' გამოქვეყნებული' + (c.image_key ? ' · საკუთარი ფოტო' : '') + '</p>' +
           '<div class="row"><button class="btn btn-sm" data-a="up" ' + (i === 0 ? 'disabled' : '') + '>↑</button><button class="btn btn-sm" data-a="down" ' + (i === cats.length - 1 ? 'disabled' : '') + '>↓</button>' +
           '<button class="btn btn-sm" data-a="img">ფოტოს შეცვლა</button>' + (c.image_key ? '<button class="btn btn-sm" data-a="noimg">ფოტოს მოხსნა</button>' : '') +
           '<button class="btn btn-sm btn-danger" data-a="del">წაშლა</button></div></div></div>';
@@ -515,7 +532,7 @@
           var i = ids.indexOf(id);
           var done = function (d) { renderCategories(d.categories); };
           var fail = function (e) { toast(e.message, true); };
-          if (a === 'save') return api('PUT', '/categories/' + id, { name: $('input', row).value }).then(function (d) { toast('შენახულია'); done(d); }, fail);
+          if (a === 'save') return api('PUT', '/categories/' + id, { name: $('.cat-name', row).value, title: $('.cat-title', row).value, intro: $('.cat-intro', row).value }).then(function (d) { toast('შენახულია'); done(d); }, fail);
           if (a === 'up' || a === 'down') { ids.splice(i, 1); ids.splice(a === 'up' ? i - 1 : i + 1, 0, id); return api('PUT', '/categories/order', { ids: ids }).then(done, fail); }
           if (a === 'del') { if (!confirm('წაიშალოს კატეგორია?')) return; return api('DELETE', '/categories/' + id).then(function (d) { toast('წაიშალა'); done(d); }, fail); }
           if (a === 'noimg') return api('DELETE', '/categories/' + id + '/image').then(done, fail);
@@ -568,7 +585,8 @@
       imgField('logo_key', 'ლოგო', 'სასურველია კვადრატული.', s) + '</section>' +
       '<section class="card"><h2>მთავარი გვერდი</h2>' +
       '<p class="hint">პირველ ეკრანზე ჩანს „შერჩეული პროექტების“ პირველი პროექტის ყდა (სასურველია ფართო, ჰორიზონტალური ფოტო). შემდეგი სამი პროექტი ჩანს „შესრულებულ პროექტებში“, ყდით და დეტალით. თანმიმდევრობა იცვლება: პროექტები → შერჩეული პროექტები.</p>' +
-      field('hero_kicker', 'პატარა წარწერა სათაურის ზემოთ', s) +
+      field('home_title', 'მთავარი გვერდის სათაური ბრაუზერის ჩანართსა და Google-ში', s) +
+      field('hero_kicker', 'პატარა წარწერა სათაურის ზემოთ (არასავალდებულო)', s) +
       field('hero_title', 'სათაური', s) + field('hero_lead', 'მოკლე წინადადება სათაურის ქვეშ (მაგ., სლოგანი)', s) + field('hero_text', 'აღწერა საძიებო სისტემებისა და გაზიარებისთვის', s, 'textarea') +
       field('cta_title', 'ბოლო მოწვევის სათაური', s) + field('cta_text', 'ბოლო მოწვევის ტექსტი', s) + '</section>' +
       '<section class="card"><h2>კონტაქტი</h2><p class="hint">ცარიელი არხი საიტზე არ გამოჩნდება.</p>' +

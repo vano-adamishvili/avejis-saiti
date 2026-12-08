@@ -1,6 +1,6 @@
 import { handleApi } from './api.js';
 import { homePage, projectsPage, projectPage, contactPage, notFound, sitemap } from './pages.js';
-import { jsonError } from './util.js';
+import { jsonError, origin } from './util.js';
 import { getObject } from './storage.js';
 
 export default {
@@ -12,15 +12,19 @@ export default {
       if (path.startsWith('/img/')) return await serveImage(request, env, ctx, path.slice(5));
       if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405 });
 
+      // ერთი მისამართი თითო გვერდზე: ბოლო „/“ გადამისამართდება
+      if (path.length > 1 && path.endsWith('/') && /^\/(projects|category|contact)/.test(path)) {
+        return Response.redirect(url.origin + path.replace(/\/+$/, '') + url.search, 301);
+      }
       if (path === '/') return await homePage(env, url);
-      if (path === '/projects' || path === '/projects/') return await projectsPage(env, url);
+      if (path === '/projects') return await projectsPage(env, url);
       let m;
-      if ((m = path.match(/^\/category\/([a-z0-9-]+)\/?$/))) return await projectsPage(env, url, m[1]);
-      if ((m = path.match(/^\/projects\/([^/]+)\/?$/))) return await projectPage(env, url, request, decodeURIComponent(m[1]).toLowerCase());
-      if (path === '/contact' || path === '/contact/') return await contactPage(env, url);
+      if ((m = path.match(/^\/category\/([a-z0-9-]+)$/))) return await projectsPage(env, url, m[1]);
+      if ((m = path.match(/^\/projects\/([^/]+)$/))) return await projectPage(env, url, request, decodeURIComponent(m[1]).toLowerCase());
+      if (path === '/contact') return await contactPage(env, url);
       if (path === '/sitemap.xml') return await sitemap(env, url);
       if (path === '/robots.txt') {
-        return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } });
+        return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${origin(env, url)}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } });
       }
       const asset = await env.ASSETS.fetch(request);
       if (asset.status === 404) return await notFound(env, url);
@@ -36,7 +40,7 @@ export default {
 // ფოტოები R2 საცავიდან; გასაღები უნიკალურია, ამიტომ ქეში მუდმივია
 async function serveImage(request, env, ctx, key) {
   // საწყისი პროექტების ფოტოები კოდთან ერთად ინახება (public/seed)
-  if (/^seed\/\d{3}-(lg|md|sm)\.jpg$/.test(key)) {
+  if (/^seed\/\d{3}-(lg|md|sm|xs)\.jpg$/.test(key)) {
     const r = await env.ASSETS.fetch(new URL('/' + key, request.url));
     if (!r.ok) return new Response('Not found', { status: 404 });
     const h = new Headers(r.headers);
