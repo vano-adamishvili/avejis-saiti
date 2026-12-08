@@ -1,6 +1,6 @@
 // ადმინის API. ყველა მარშრუტი (გარდა შესვლისა) სერვერზე ამოწმებს სესიას.
 import { getAdmin, login, logout, hashPassword, verifyPassword } from './auth.js';
-import { putObject, deleteObjects } from './storage.js';
+import { putObject, deleteObjects, objectExists } from './storage.js';
 import { json, jsonError, slugify, isValidSlug } from './util.js';
 import { getSettings, getCategories, listAllForAdmin, getProjectById, getPhotos } from './data.js';
 
@@ -112,6 +112,8 @@ async function storeImage(env, file, prefix) {
   if (!kind) throw new Error('ფაილი ფოტო არ არის (საჭიროა JPG, PNG ან WEBP)');
   const key = `${prefix}/${crypto.randomUUID()}.${kind.ext}`;
   await putObject(env, key, bytes, kind.type);
+  // გადამოწმება: ფაილი საცავიდან რეალურად იკითხება
+  if (!(await objectExists(env, key))) throw new Error('ფოტო შეინახა, მაგრამ საცავიდან ვერ წავიკითხე. სცადეთ თავიდან.');
   return key;
 }
 
@@ -124,8 +126,9 @@ async function readPhotoForm(request) {
   let form;
   try { form = await request.formData(); } catch { throw new Error('ატვირთვის მონაცემები ვერ წავიკითხე'); }
   const lg = form.get('lg');
+  const md = form.get('md') || null;
   const sm = form.get('sm') || lg;
-  return { lg, sm, width: Number(form.get('width')) || 0, height: Number(form.get('height')) || 0 };
+  return { lg, md, sm, width: Number(form.get('width')) || 0, height: Number(form.get('height')) || 0 };
 }
 
 // ---------- პროექტები ----------
@@ -215,8 +218,16 @@ async function setStatus(env, id, status) {
   const project = await getProjectById(env, id);
   if (!project) return jsonError('პროექტი ვერ მოიძებნა', 404);
   if (status === 'published') {
-    const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM photos WHERE project_id = ?').bind(id).first();
-    if (!c.n) return jsonError('გამოსაქვეყნებლად საჭიროა მინიმუმ ერთი ფოტო');
+    const photos = await getPhotos(env, id);
+    if (!photos.length) return jsonError('გამოსაქვეყნებლად საჭიროა მინიმუმ ერთი ფოტო');
+    // ყდა და გალერეა რეალურად ხელმისაწვდომი უნდა იყოს
+    const missing = [];
+    for (const ph of photos) {
+      for (const k of [ph.key_sm, ph.key_md, ph.key_lg].filter(Boolean)) {
+        if (!(await objectExists(env, k))) { missing.push(ph.sort); break; }
+      }
+    }
+    if (missing.length) return jsonError(`ფოტო ${missing.join(', ')} საცავში ვერ მოიძებნა. ჩაანაცვლეთ ან წაშალეთ და სცადეთ თავიდან.`);
   }
   await env.DB.prepare(`UPDATE projects SET status = ?, updated_at = datetime('now'),
     published_at = CASE WHEN ? = 'published' THEN COALESCE(published_at, datetime('now')) ELSE published_at END WHERE id = ?`)
@@ -231,7 +242,7 @@ async function deleteProject(env, id) {
     env.DB.prepare('DELETE FROM slug_redirects WHERE project_id = ?').bind(id),
     env.DB.prepare('DELETE FROM projects WHERE id = ?').bind(id),
   ]);
-  await deleteKeys(env, photos.flatMap((p) => [p.key_lg, p.key_sm]));
+  await deleteKeys(env, photos.flatMap((p) => [p.key_lg, p.key_md, p.key_sm]).filter((k) => k && !k.startsWith('seed/')));
   return json({ ok: true });
 }
 
@@ -249,16 +260,18 @@ async function addPhoto(request, env, projectId) {
     const f = await readPhotoForm(request);
     const keyLg = await storeImage(env, f.lg, `p${projectId}`);
     keys.push(keyLg);
+    const keyMd = f.md ? await storeImage(env, f.md, `p${projectId}`) : null;
+    keys.push(keyMd);
     const keySm = f.sm === f.lg ? keyLg : await storeImage(env, f.sm, `p${projectId}`);
     keys.push(keySm);
     const mx = await env.DB.prepare('SELECT COALESCE(MAX(sort), 0) AS m FROM photos WHERE project_id = ?').bind(projectId).first();
-    const r = await env.DB.prepare('INSERT INTO photos (project_id, key_lg, key_sm, width, height, sort) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(projectId, keyLg, keySm, f.width, f.height, mx.m + 1).run();
+    const r = await env.DB.prepare('INSERT INTO photos (project_id, key_lg, key_md, key_sm, width, height, sort) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(projectId, keyLg, keyMd, keySm, f.width, f.height, mx.m + 1).run();
     const photoId = r.meta.last_row_id;
     await env.DB.prepare(`UPDATE projects SET cover_photo_id = COALESCE(cover_photo_id, ?), updated_at = datetime('now') WHERE id = ?`).bind(photoId, projectId).run();
-    return json({ photo: { id: photoId, key_lg: keyLg, key_sm: keySm, width: f.width, height: f.height, sort: mx.m + 1 } }, 201);
+    return json({ photo: { id: photoId, key_lg: keyLg, key_md: keyMd, key_sm: keySm, width: f.width, height: f.height, sort: mx.m + 1 } }, 201);
   } catch (e) {
-    await deleteKeys(env, [...new Set(keys)]).catch(() => {});
+    await deleteKeys(env, [...new Set(keys.filter(Boolean))]).catch(() => {});
     return jsonError(e.message || 'ფოტო ვერ აიტვირთა', 400);
   }
 }
@@ -269,11 +282,13 @@ async function replacePhoto(request, env, photoId) {
   try {
     const f = await readPhotoForm(request);
     const keyLg = await storeImage(env, f.lg, `p${photo.project_id}`);
+    const keyMd = f.md ? await storeImage(env, f.md, `p${photo.project_id}`) : null;
     const keySm = f.sm === f.lg ? keyLg : await storeImage(env, f.sm, `p${photo.project_id}`);
-    await env.DB.prepare(`UPDATE photos SET key_lg = ?, key_sm = ?, width = ?, height = ? WHERE id = ?`).bind(keyLg, keySm, f.width, f.height, photoId).run();
+    // ახალი გასაღები = ახალი მისამართი, ამიტომ ქეშში ძველი ვერსია აღარ გამოჩნდება
+    await env.DB.prepare(`UPDATE photos SET key_lg = ?, key_md = ?, key_sm = ?, width = ?, height = ? WHERE id = ?`).bind(keyLg, keyMd, keySm, f.width, f.height, photoId).run();
     await env.DB.prepare(`UPDATE projects SET updated_at = datetime('now') WHERE id = ?`).bind(photo.project_id).run();
-    await deleteKeys(env, [photo.key_lg, photo.key_sm]);
-    return json({ photo: { ...photo, key_lg: keyLg, key_sm: keySm, width: f.width, height: f.height } });
+    await deleteKeys(env, [photo.key_lg, photo.key_md, photo.key_sm].filter((k) => k && !k.startsWith('seed/')));
+    return json({ photo: { ...photo, key_lg: keyLg, key_md: keyMd, key_sm: keySm, width: f.width, height: f.height } });
   } catch (e) {
     return jsonError(e.message || 'ფოტო ვერ ჩანაცვლდა', 400);
   }
@@ -288,7 +303,7 @@ async function deletePhoto(env, photoId) {
     WHERE id = ? AND (cover_photo_id = ? OR cover_photo_id IS NULL)`).bind(photo.project_id, photo.project_id, photoId).run();
   const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM photos WHERE project_id = ?').bind(photo.project_id).first();
   if (!left.n) await env.DB.prepare(`UPDATE projects SET status = 'draft' WHERE id = ?`).bind(photo.project_id).run();
-  await deleteKeys(env, [photo.key_lg, photo.key_sm]);
+  await deleteKeys(env, [photo.key_lg, photo.key_md, photo.key_sm].filter((k) => k && !k.startsWith('seed/')));
   return json({ ok: true, project_unpublished: !left.n });
 }
 
@@ -361,7 +376,7 @@ async function setCategoryImage(request, env, id) {
   if (!cat) return jsonError('კატეგორია ვერ მოიძებნა', 404);
   try {
     const f = await readPhotoForm(request);
-    const key = await storeImage(env, f.lg, 'cat');
+    const key = await storeImage(env, f.md || f.lg, 'cat');
     await env.DB.prepare('UPDATE categories SET image_key = ? WHERE id = ?').bind(key, id).run();
     if (cat.image_key) await deleteKeys(env, [cat.image_key]);
     return json({ categories: await getCategories(env) });
@@ -405,10 +420,15 @@ async function updateSettings(request, env) {
 async function setSettingImage(request, env, key) {
   try {
     const f = await readPhotoForm(request);
-    const newKey = await storeImage(env, f.lg, 'site');
-    const old = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first();
-    await env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key, newKey).run();
-    if (old?.value && !old.value.startsWith('p')) await deleteKeys(env, [old.value]);
+    // ლოგოსთვის საკმარისია საშუალო ზომა; Hero-სთვის ვინახავთ დიდსაც და საშუალოსაც
+    const newKey = await storeImage(env, key === 'logo_key' ? (f.md || f.lg) : f.lg, 'site');
+    const newMd = key !== 'logo_key' && f.md ? await storeImage(env, f.md, 'site') : '';
+    const old = await env.DB.prepare('SELECT key, value FROM settings WHERE key IN (?, ?)').bind(key, key + '_md').all();
+    await env.DB.batch([
+      env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key, newKey),
+      env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key + '_md', newMd),
+    ]);
+    await deleteKeys(env, old.results.map((r) => r.value).filter((v) => v && v.startsWith('site/')));
     return json({ settings: await getSettings(env) });
   } catch (e) {
     return jsonError(e.message, 400);
@@ -416,9 +436,12 @@ async function setSettingImage(request, env, key) {
 }
 
 async function clearSettingImage(env, key) {
-  const old = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first();
-  await env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key, '').run();
-  if (old?.value && old.value.startsWith('site/')) await deleteKeys(env, [old.value]);
+  const old = await env.DB.prepare('SELECT value FROM settings WHERE key IN (?, ?)').bind(key, key + '_md').all();
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key, ''),
+    env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key + '_md', ''),
+  ]);
+  await deleteKeys(env, old.results.map((r) => r.value).filter((v) => v && v.startsWith('site/')));
   return json({ settings: await getSettings(env) });
 }
 

@@ -44,6 +44,7 @@ for (const p of [...projects].reverse()) {
     const f = String(n).padStart(3, '0');
     const fd = new FormData();
     fd.append('lg', new Blob([readFileSync(`public/seed/${f}-lg.jpg`)], { type: 'image/jpeg' }), 'lg.jpg');
+    fd.append('md', new Blob([readFileSync(`public/seed/${f}-md.jpg`)], { type: 'image/jpeg' }), 'md.jpg');
     fd.append('sm', new Blob([readFileSync(`public/seed/${f}-sm.jpg`)], { type: 'image/jpeg' }), 'sm.jpg');
     const dims = JSON.parse(readFileSync('seed/dimensions.json', 'utf8'))[f] || [0, 0];
     fd.append('width', dims[0]); fd.append('height', dims[1]);

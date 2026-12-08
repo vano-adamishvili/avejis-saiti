@@ -67,9 +67,10 @@
       im.src = url;
     });
   }
-  function resize(source, maxSide, quality) {
+  // byWidth: true — ზღვარი სიგანეზე (მინიატურა/საშუალო), სხვა შემთხვევაში — გრძელ გვერდზე
+  function resize(source, maxSide, quality, byWidth) {
     var w = source.width, h = source.height;
-    var scale = Math.min(1, maxSide / Math.max(w, h));
+    var scale = Math.min(1, maxSide / (byWidth ? w : Math.max(w, h)));
     var cw = Math.round(w * scale), ch = Math.round(h * scale);
     var c = document.createElement('canvas');
     c.width = cw; c.height = ch;
@@ -84,11 +85,13 @@
   function preparePhoto(file) {
     if (file.type && !/^image\//.test(file.type)) return Promise.reject(new Error('ეს ფაილი ფოტო არ არის'));
     return decode(file).then(function (src) {
-      return Promise.all([resize(src, 2000, 0.85), resize(src, 720, 0.8)]);
+      // lg — გადიდებისთვის, md — პროექტის გვერდი/ტელეფონი, sm — ბარათები და მინიატურები
+      return Promise.all([resize(src, 2000, 0.85), resize(src, 1080, 0.8, true), resize(src, 640, 0.7, true)]);
     }).then(function (r) {
       var fd = new FormData();
       fd.append('lg', r[0].blob, 'lg.jpg');
-      fd.append('sm', r[1].blob, 'sm.jpg');
+      fd.append('md', r[1].blob, 'md.jpg');
+      fd.append('sm', r[2].blob, 'sm.jpg');
       fd.append('width', r[0].width);
       fd.append('height', r[0].height);
       return fd;
