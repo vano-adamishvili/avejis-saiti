@@ -1,0 +1,27 @@
+{
+  // Cloudflare Worker: საჯარო საიტი + ადმინის API
+  "name": "avejis-saiti",
+  "main": "src/index.js",
+  "compatibility_date": "2025-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/projects", "/projects/*", "/category/*", "/contact", "/img/*", "/api/*", "/sitemap.xml", "/robots.txt"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "avejis-db",
+      // `npx wrangler d1 create avejis-db` ბრძანების შემდეგ აქ ჩასვით მიღებული database_id
+      "database_id": "cd937da3-31b4-4812-a901-efe1f5df07a1",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // ფოტოები: Workers KV (უფასო, ბარათის გარეშე). `id` — `npx wrangler kv namespace create PHOTOS_KV`-ის პასუხიდან.
+  "kv_namespaces": [
+    { "binding": "PHOTOS_KV", "id": "f6cf253bd67d4114b14cb23372cbb238" }
+  ],
+  // სურვილისამებრ R2 (საჭიროებს ბარათის მიბმას Cloudflare-ში). თუ ჩართავთ, R2 გამოიყენება KV-ის ნაცვლად:
+  // "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "avejis-photos" }],
+  "observability": { "enabled": true }
+}

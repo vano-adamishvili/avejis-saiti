@@ -1,0 +1,17 @@
+{
+  "name": "avejis-saiti",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:migrate:local": "wrangler d1 migrations apply avejis-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply avejis-db --remote",
+    "create-admin": "node scripts/create-admin.mjs",
+    "seed": "node scripts/seed.mjs",
+    "deploy": "wrangler d1 migrations apply avejis-db --remote && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.50.0"
+  }
+}
