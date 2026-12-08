@@ -322,3 +322,56 @@ body { padding-bottom: 76px; }
 .pg-slide:first-child img { view-transition-name: work-cover; }
 .contact-list { padding-top: 8px; }
 .contact-page-head h1 { margin-bottom: .3em; }
+
+/* ---------- პირველი ეკრანი: ერთი გამორჩეული ნამუშევარი ---------- */
+.hero2 { display: grid; grid-template-columns: 100%; grid-template-areas: "text" "media"; }
+.hero2-text { grid-area: text; padding: 18px var(--gutter) 20px; }
+.hero2 h1 { font-size: clamp(2rem, 8.4vw, 2.7rem); line-height: 1.1; margin: 0 0 10px; }
+.hero2-lead { color: var(--ink-2); margin: 0 0 18px; font-size: 1.02rem; max-width: 28em; }
+.hero2-text .btn { width: 100%; }
+.hero2-media { grid-area: media; margin: 0; }
+.hero2-photo { display: block; aspect-ratio: var(--ar, 1.333); overflow: hidden; background: var(--stone); }
+.hero2-photo img { width: 100%; height: 100%; object-fit: cover; }
+.hero2-media figcaption { padding: 10px var(--gutter) 0; font-size: .9rem; }
+.hero2-plain { grid-template-areas: "text"; }
+@media (min-width: 900px) {
+  .hero2 { grid-template-columns: minmax(0, 33fr) minmax(0, 67fr); grid-template-areas: "text media"; align-items: center; column-gap: clamp(32px, 4vw, 72px);
+    max-width: var(--wrap); margin: 0 auto; padding: clamp(20px, 4vh, 48px) var(--gutter) 40px; min-height: calc(100svh - var(--header-h)); }
+  .hero2-text { padding: 0 0 40px; }
+  .hero2 h1 { font-size: clamp(2.5rem, 3.9vw, 4.1rem); line-height: 1.07; margin-bottom: 18px; }
+  .hero2-lead { font-size: 1.12rem; margin-bottom: 32px; }
+  .hero2-text .btn { width: auto; }
+  .hero2-photo { max-height: calc(100svh - var(--header-h) - 120px); width: min(100%, calc((100svh - var(--header-h) - 120px) * var(--ar, 1.333))); margin-left: auto; }
+  .hero2-media figcaption { padding: 12px 0 0; text-align: right; }
+}
+
+/* ---------- შესრულებული პროექტები: საერთო ხედი + დეტალი, რიგები სარკისებურად ---------- */
+.shows { padding-top: 56px; scroll-margin-top: calc(var(--header-h) + 8px); }
+.show { display: grid; gap: 14px; margin: 0 0 56px; }
+.show-main { display: block; aspect-ratio: var(--ar); overflow: hidden; background: var(--stone); margin: 0 calc(var(--gutter) * -1); }
+.show-main img { width: 100%; height: 100%; object-fit: cover; transition: transform 600ms var(--door-ease); }
+.show-main:hover img { transform: scale(1.02); }
+.show-detail { display: none; }
+.show-text h3 { font-family: var(--font-head); font-weight: 500; font-size: 1.45rem; line-height: 1.25; margin: 0 0 4px; }
+.show-text h3 a { text-decoration: none; }
+.show-text h3 a:hover { text-decoration: underline; text-decoration-color: var(--terracotta); text-underline-offset: 5px; text-decoration-thickness: 2px; }
+.show-meta { display: flex; gap: 12px; font-size: .88rem; color: var(--ink-2); margin: 0 0 16px; }
+.show-meta span::before { content: ""; display: inline-block; width: 4px; height: 4px; background: var(--terracotta); vertical-align: middle; margin-right: 8px; }
+.show-text .btn { width: 100%; }
+.show-more { display: inline-block; margin-top: 14px; }
+@media (min-width: 900px) {
+  .shows { padding-top: 96px; }
+  .shows .section-head { margin-bottom: 40px; }
+  .show { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: clamp(24px, 3.4vw, 56px); align-items: end; margin-bottom: clamp(72px, 9vw, 128px); }
+  .show-main { margin: 0; width: min(100%, calc(min(78vh, 800px) * var(--ar))); justify-self: end; }
+  .show.is-flip { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); }
+  .show.is-flip .show-main { order: 2; justify-self: start; }
+  .show-detail { display: block; position: relative; aspect-ratio: var(--ar); overflow: hidden; background: var(--stone); margin-bottom: 28px; width: min(100%, calc(50vh * var(--ar))); }
+  .show.is-flip .show-detail { margin-left: auto; }
+  .show-detail img { width: 100%; height: 100%; object-fit: cover; }
+  .show-detail.is-crop img { object-position: var(--focus, 50% 50%); transform: scale(3); transform-origin: var(--focus, 50% 50%); }
+  .show-text .btn { width: auto; }
+  .show-more { margin-left: 18px; }
+  .show.is-flip .show-text { text-align: right; }
+  .show.is-flip .show-meta { justify-content: flex-end; }
+}
