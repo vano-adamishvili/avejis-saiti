@@ -1,6 +1,7 @@
 import { handleApi } from './api.js';
 import { homePage, projectsPage, projectPage, contactPage, notFound, sitemap } from './pages.js';
 import { jsonError } from './util.js';
+import { getObject } from './storage.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -39,11 +40,10 @@ async function serveImage(request, env, ctx, key) {
   const cacheKey = new Request(new URL(request.url).toString(), { method: 'GET' });
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
-  const obj = await env.PHOTOS.get(key);
+  const obj = await getObject(env, key);
   if (!obj) return new Response('Not found', { status: 404 });
   const headers = new Headers();
-  obj.writeHttpMetadata(headers);
-  headers.set('etag', obj.httpEtag);
+  headers.set('content-type', obj.contentType);
   headers.set('cache-control', 'public, max-age=31536000, immutable');
   headers.set('x-content-type-options', 'nosniff');
   const res = new Response(obj.body, { headers });

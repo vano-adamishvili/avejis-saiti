@@ -2,7 +2,7 @@
 
 ქართულენოვანი, ტელეფონზე მორგებული საიტი ავეჯის სახელოსნოსთვის, ადმინის პანელით (`/admin`).
 
-**რაზეა აწყობილი:** Cloudflare Workers (საიტი და API), D1 (მონაცემთა ბაზა), R2 (ფოტოების საცავი). ჩარჩოები და build ეტაპი არ არის — მხოლოდ `wrangler`.
+**რაზეა აწყობილი:** Cloudflare Workers (საიტი და API), D1 (მონაცემთა ბაზა), Workers KV (ფოტოების საცავი; სურვილისამებრ R2). ჩარჩოები და build ეტაპი არ არის — მხოლოდ `wrangler`.
 
 - საჯარო გვერდები: `/`, `/projects`, `/category/<კატეგორია>`, `/projects/<პროექტი>`, `/contact`
 - ადმინი: `/admin` — პროექტები, ფოტოები, კატეგორიები, საიტის პარამეტრები
@@ -39,7 +39,7 @@ npm run create-admin               # ლოკალური ბაზა
 npm run create-admin -- --remote   # Cloudflare-ზე განთავსებული ბაზა
 ```
 
-მომხმარებელი და პაროლი იკითხება `.env` ფაილიდან; თუ ცარიელია, სკრიპტი ტერმინალში გკითხავთ. პაროლი მინიმუმ 10 სიმბოლოა. **იგივე ბრძანება ცვლის დავიწყებულ პაროლს** და ყველა მოწყობილობიდან გამოიყვანს.
+მომხმარებელი და პაროლი იკითხება `.env` ფაილიდან; თუ ცარიელია, სკრიპტი ტერმინალში გკითხავთ. პაროლი მინიმუმ 10 სიმბოლოა. **იგივე ბრძანება ცვლის დავიწყებულ პაროლს** და ყველა მოწყობილობიდან გამოიყვანს. ცნობილი პაროლის შეცვლა ადმინიდანაც შეიძლება: „საიტის პარამეტრები“ → „პაროლის შეცვლა“.
 
 ## 3. Cloudflare-ზე ბაზისა და საცავის დაკავშირება
 
@@ -50,10 +50,12 @@ npm run create-admin -- --remote   # Cloudflare-ზე განთავსე�
    npx wrangler d1 create avejis-db
    ```
    პასუხში მიღებული `database_id` ჩასვით `wrangler.jsonc` ფაილში (`00000000-...` ნაცვლად) და შეინახეთ GitHub-ზე.
-4. ჩართეთ R2 (Cloudflare dashboard → R2). R2-ს ჩასართავად Cloudflare ითხოვს გადახდის მეთოდის მიბმას, მიუხედავად უფასო ლიმიტისა — ეს თქვენი გადასაწყვეტია. შემდეგ შექმენით საცავი:
+4. შექმენით ფოტოების საცავი (Workers KV — ბარათის მიბმა არ სჭირდება):
    ```bash
-   npx wrangler r2 bucket create avejis-photos
+   npx wrangler kv namespace create PHOTOS_KV
    ```
+   მიღებული `id` ჩასვით `wrangler.jsonc`-ში `kv_namespaces` ნაწილში.
+   *სურვილისამებრ:* თუ Cloudflare-ში R2 გაქვთ ჩართული (ბარათის მიბმით), შეგიძლიათ `wrangler.jsonc`-ში `r2_buckets` ხაზი გაააქტიუროთ — მაშინ ახალი ფოტოები R2-ში შეინახება.
 5. გაუშვით მიგრაცია და შექმენით ადმინი:
    ```bash
    npm run db:migrate:remote
@@ -65,8 +67,8 @@ npm run create-admin -- --remote   # Cloudflare-ზე განთავსე�
 **ვარიანტი ა — ავტომატურად GitHub-იდან (რეკომენდებული):**
 
 1. Cloudflare dashboard → Workers & Pages → Create → Import a repository → აირჩიეთ ეს რეპოზიტორია.
-2. Build command დატოვეთ ცარიელი, Deploy command: `npx wrangler deploy`.
-3. ყოველი `main` ბრანჩში ცვლილება ავტომატურად განთავსდება. ბაზის ახალი მიგრაციები (თუ ოდესმე დაემატება) გაუშვით `npm run db:migrate:remote`-ით.
+2. Build command დატოვეთ ცარიელი, Deploy command: `npm run deploy` (ჯერ ბაზის მიგრაციას უშვებს, შემდეგ საიტს აქვეყნებს).
+3. ყოველი `main` ბრანჩში ცვლილება ავტომატურად განთავსდება.
 
 **ვარიანტი ბ — ტერმინალიდან:**
 
@@ -91,12 +93,13 @@ npm run deploy
 |---|---|
 | Cloudflare Workers | უფასო გეგმა: დღეში 100 000 მოთხოვნა. ამ ზომის საიტისთვის საკმარისია. |
 | Cloudflare D1 (ბაზა) | უფასო ლიმიტი ამ საიტისთვის საკმარისია. |
-| Cloudflare R2 (ფოტოები) | უფასოა 10 GB-მდე; ზემოთ — ფასიანი. ჩასართავად საჭიროა გადახდის მეთოდი. |
+| Workers KV (ფოტოები) | უფასო გეგმა: 1 GB მეხსიერება, დღეში 1 000 ჩაწერა/წაშლა (≈ 300–400 ფოტოს ატვირთვა დღეში). ბარათი არ სჭირდება. |
+| Cloudflare R2 (არასავალდებულო) | უფასოა 10 GB-მდე; ზემოთ — ფასიანი. ჩასართავად საჭიროა გადახდის მეთოდი. |
 | Workers Builds (GitHub-იდან განთავსება) | უფასო გეგმაში შედის თვიური ლიმიტით. |
 | .ge დომენი | ფასიანია, წლიური გადასახადი რეგისტრატორთან. |
 | GitHub პირადი რეპოზიტორია | უფასო. |
 
-ზუსტი და მიმდინარე ფასები: [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [D1](https://developers.cloudflare.com/d1/platform/pricing/), [R2](https://developers.cloudflare.com/r2/pricing/), [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/).
+ზუსტი და მიმდინარე ფასები: [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [D1](https://developers.cloudflare.com/d1/platform/pricing/), [KV](https://developers.cloudflare.com/kv/platform/pricing/), [R2](https://developers.cloudflare.com/r2/pricing/), [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/).
 
 ## 7. უსაფრთხოება
 
@@ -108,7 +111,8 @@ npm run deploy
 ## 8. სტრუქტურა
 
 ```
-src/index.js      მარშრუტები და ფოტოების მიწოდება R2-დან
+src/index.js      მარშრუტები და ფოტოების მიწოდება
+src/storage.js    ფოტოების საცავი (KV ან R2)
 src/pages.js      საჯარო გვერდები (Open Graph მონაცემებით)
 src/api.js        ადმინის API
 src/auth.js       ავტორიზაცია

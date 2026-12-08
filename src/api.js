@@ -1,5 +1,6 @@
 // ადმინის API. ყველა მარშრუტი (გარდა შესვლისა) სერვერზე ამოწმებს სესიას.
-import { getAdmin, login, logout } from './auth.js';
+import { getAdmin, login, logout, hashPassword, verifyPassword } from './auth.js';
+import { putObject, deleteObjects } from './storage.js';
 import { json, jsonError, slugify, isValidSlug } from './util.js';
 import { getSettings, getCategories, listAllForAdmin, getProjectById, getPhotos } from './data.js';
 
@@ -36,6 +37,7 @@ export async function handleApi(request, env, url) {
     return json({ ok: true }, 200, { 'set-cookie': await logout(request, env) });
   }
   if (path === '/me') return json({ username: admin.username });
+  if (path === '/password' && method === 'POST') return changePassword(request, env, admin);
 
   let m;
   // ---------- პროექტები ----------
@@ -109,13 +111,12 @@ async function storeImage(env, file, prefix) {
   const kind = sniffImage(bytes);
   if (!kind) throw new Error('ფაილი ფოტო არ არის (საჭიროა JPG, PNG ან WEBP)');
   const key = `${prefix}/${crypto.randomUUID()}.${kind.ext}`;
-  await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: kind.type, cacheControl: 'public, max-age=31536000, immutable' } });
+  await putObject(env, key, bytes, kind.type);
   return key;
 }
 
 async function deleteKeys(env, keys) {
-  const list = keys.filter(Boolean);
-  if (list.length) await env.PHOTOS.delete(list);
+  await deleteObjects(env, keys);
 }
 
 // ატვირთვის ფორმა: lg (დიდი ვერსია), sm (შემცირებული ბადისთვის), width, height
@@ -374,6 +375,19 @@ async function clearCategoryImage(env, id) {
   await env.DB.prepare('UPDATE categories SET image_key = NULL WHERE id = ?').bind(id).run();
   if (cat?.image_key) await deleteKeys(env, [cat.image_key]);
   return json({ categories: await getCategories(env) });
+}
+
+// ---------- პაროლის შეცვლა ----------
+
+async function changePassword(request, env, admin) {
+  const { current, next } = await readJson(request);
+  const row = await env.DB.prepare('SELECT pass_hash FROM admins WHERE id = ?').bind(admin.id).first();
+  if (!row || !(await verifyPassword(String(current || ''), row.pass_hash))) return jsonError('მიმდინარე პაროლი არასწორია');
+  if (String(next || '').length < 10) return jsonError('ახალი პაროლი უნდა იყოს მინიმუმ 10 სიმბოლო');
+  await env.DB.batch([
+    env.DB.prepare('UPDATE admins SET pass_hash = ? WHERE id = ?').bind(await hashPassword(String(next)), admin.id),
+  ]);
+  return json({ ok: true });
 }
 
 // ---------- პარამეტრები ----------

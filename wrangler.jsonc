@@ -17,8 +17,11 @@
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [
-    { "binding": "PHOTOS", "bucket_name": "avejis-photos" }
+  // ფოტოები: Workers KV (უფასო, ბარათის გარეშე). `id` — `npx wrangler kv namespace create PHOTOS_KV`-ის პასუხიდან.
+  "kv_namespaces": [
+    { "binding": "PHOTOS_KV", "id": "00000000000000000000000000000000" }
   ],
+  // სურვილისამებრ R2 (საჭიროებს ბარათის მიბმას Cloudflare-ში). თუ ჩართავთ, R2 გამოიყენება KV-ის ნაცვლად:
+  // "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "avejis-photos" }],
   "observability": { "enabled": true }
 }

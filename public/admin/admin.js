@@ -537,9 +537,19 @@
       field('facebook_url', 'Facebook გვერდი', s, 'url') + field('instagram_url', 'Instagram', s, 'url') +
       field('service_area', 'მომსახურების ქალაქი ან რეგიონი', s) + field('work_hours', 'სამუშაო საათები (არასავალდებულო)', s, 'textarea') +
       '</section></form>' +
+      '<section class="card"><h2>პაროლის შეცვლა</h2><form id="pwform">' +
+      '<label for="pw-cur">მიმდინარე პაროლი</label><input id="pw-cur" type="password" autocomplete="current-password" required>' +
+      '<label for="pw-new">ახალი პაროლი (მინ. 10 სიმბოლო)</label><input id="pw-new" type="password" autocomplete="new-password" minlength="10" required>' +
+      '<p></p><button class="btn" type="submit">პაროლის შეცვლა</button></form></section>' +
       '<div class="actionbar"><div class="wrap" style="grid-template-columns:1fr"><button class="btn btn-primary" id="ssave">პარამეტრების შენახვა</button></div></div>';
     shell('settings', '', html);
     $('#sform').addEventListener('input', function () { dirty = true; });
+    $('#pwform').onsubmit = function (e) {
+      e.preventDefault();
+      api('POST', '/password', { current: $('#pw-cur').value, next: $('#pw-new').value })
+        .then(function () { $('#pw-cur').value = ''; $('#pw-new').value = ''; toast('პაროლი შეიცვალა'); })
+        .catch(function (err) { toast(err.message, true); });
+    };
     $('#ssave').onclick = function () {
       var b = {};
       $$('[data-key]').forEach(function (el) { b[el.dataset.key] = el.value; });
