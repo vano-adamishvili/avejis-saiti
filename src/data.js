@@ -10,9 +10,9 @@ export async function getSettings(env) {
 // კატეგორიები ფოტოთი: თუ კატეგორიას საკუთარი ფოტო არ აქვს, ვიღებთ ბოლო გამოქვეყნებული პროექტის ყდას
 export async function getCategories(env, { withCounts = false } = {}) {
   const { results } = await env.DB.prepare(`
-    SELECT c.id, c.slug, c.name, c.sort, c.image_key,
+    SELECT c.id, c.slug, c.name, c.title, c.intro, c.sort, c.image_key,
       (SELECT COUNT(*) FROM projects p WHERE p.category_id = c.id AND p.status = 'published') AS count,
-      (SELECT json_object('sm', ph.key_sm, 'md', ph.key_md, 'lg', ph.key_lg, 'w', ph.width, 'h', ph.height) FROM projects p
+      (SELECT json_object('xs', ph.key_xs, 'sm', ph.key_sm, 'md', ph.key_md, 'lg', ph.key_lg, 'w', ph.width, 'h', ph.height) FROM projects p
          JOIN photos ph ON ph.id = COALESCE(p.cover_photo_id, (SELECT id FROM photos WHERE project_id = p.id ORDER BY sort, id LIMIT 1))
         WHERE p.category_id = c.id AND p.status = 'published'
         ORDER BY p.featured DESC, p.published_at DESC LIMIT 1) AS fallback
@@ -20,7 +20,7 @@ export async function getCategories(env, { withCounts = false } = {}) {
   for (const r of results) {
     const f = r.fallback ? JSON.parse(r.fallback) : null;
     delete r.fallback;
-    r.fallback_sm = f?.sm || null; r.fallback_md = f?.md || null; r.fallback_lg = f?.lg || null;
+    r.fallback_xs = f?.xs || null; r.fallback_sm = f?.sm || null; r.fallback_md = f?.md || null; r.fallback_lg = f?.lg || null;
     r.fallback_w = f?.w || 0; r.fallback_h = f?.h || 0;
   }
   return results;
@@ -29,7 +29,7 @@ export async function getCategories(env, { withCounts = false } = {}) {
 const PROJECT_CARD_SQL = `
   SELECT p.id, p.slug, p.title, p.status, p.featured, p.featured_sort, p.cover_focus, p.detail_photo_id, p.is_sample, p.category_id, p.published_at, p.updated_at,
     c.name AS category_name, c.slug AS category_slug,
-    cp.key_sm AS cover_sm, cp.key_md AS cover_md, cp.key_lg AS cover_lg, cp.width AS cover_w, cp.height AS cover_h,
+    cp.key_sm AS cover_sm, cp.alt AS cover_alt, cp.key_md AS cover_md, cp.key_lg AS cover_lg, cp.width AS cover_w, cp.height AS cover_h,
     dp.key_sm AS detail_sm, dp.key_md AS detail_md, dp.key_lg AS detail_lg, dp.width AS detail_w, dp.height AS detail_h,
     (SELECT COUNT(*) FROM photos WHERE project_id = p.id) AS photo_count
   FROM projects p
@@ -68,7 +68,7 @@ export async function getProjectById(env, id) {
 }
 
 export async function getPhotos(env, projectId) {
-  const { results } = await env.DB.prepare('SELECT id, key_lg, key_md, key_sm, width, height, sort FROM photos WHERE project_id = ? ORDER BY sort, id').bind(projectId).all();
+  const { results } = await env.DB.prepare('SELECT id, key_lg, key_md, key_sm, key_xs, alt, width, height, sort FROM photos WHERE project_id = ? ORDER BY sort, id').bind(projectId).all();
   return results;
 }
 

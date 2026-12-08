@@ -5,6 +5,9 @@
   "compatibility_date": "2025-11-01",
   // საიტი ხელმისაწვდომია avejis-saiti.<ანგარიში>.workers.dev მისამართზე (საკუთარი დომენის მიბმამდე)
   "workers_dev": true,
+  // საჯარო მისამართი: canonical, sitemap, Open Graph და WhatsApp-ის ბმულები აქედან იგება.
+  // საკუთარი დომენის მიბმისას შეცვალეთ მხოლოდ ეს ერთი მნიშვნელობა.
+  "vars": { "PUBLIC_ORIGIN": "https://avejis-saiti.v-adamishvili26.workers.dev" },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

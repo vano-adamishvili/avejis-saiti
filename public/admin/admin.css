@@ -99,3 +99,5 @@ details summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .focus-prev div { display: grid; gap: 4px; justify-items: center; }
 .focus-prev img { width: 90px; object-fit: cover; border-radius: 6px; background: #eee5d8; }
 .focus-prev div:last-child img { width: 40px; }
+.ph .ph-alt { display: block; width: calc(100% - 12px); margin: 6px 6px 0; min-height: 36px; font-size: .82rem; padding: 6px 8px; }
+.cat-row textarea, .cat-row .cat-title { width: 100%; margin-bottom: 6px; }

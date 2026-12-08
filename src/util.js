@@ -72,3 +72,9 @@ export function truncate(s, n) {
   s = String(s || '').replace(/\s+/g, ' ').trim();
   return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
 }
+
+// საჯარო მისამართი ერთი ადგილიდან (wrangler.jsonc → vars.PUBLIC_ORIGIN); თუ არ არის მითითებული — მოთხოვნის მისამართი
+export function origin(env, url) {
+  const o = String(env.PUBLIC_ORIGIN || '').trim().replace(/\/+$/, '');
+  return /^https?:\/\/[^/]+$/.test(o) ? o : url.origin;
+}

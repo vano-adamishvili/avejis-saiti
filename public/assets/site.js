@@ -51,11 +51,11 @@
     if (mq.addEventListener) mq.addEventListener('change', update);
   }
 
-  // ---------- „მსგავსი ავეჯი მინდა“ ----------
+  // ---------- „მსგავსი ავეჯი ჩემი ზომებით“ ----------
   var sheet = document.getElementById('similar-sheet');
   var lastFocus = null;
   function openSheet(btn) {
-    var text = btn.dataset.msg || ('გამარჯობა, მომეწონა პროექტი ' + btn.dataset.title + '. მაინტერესებს მსგავსი ავეჯის დამზადება. ' + btn.dataset.url);
+    var text = btn.dataset.msg || ('გამარჯობა! მომეწონა თქვენი ნამუშევარი „' + btn.dataset.title + '“. მაინტერესებს მსგავსი ავეჯის დამზადება ჩემი ზომებით. ' + btn.dataset.url);
     var ta = sheet.querySelector('textarea');
     ta.value = text;
     var sp = sheet.querySelector('.sheet-project');
