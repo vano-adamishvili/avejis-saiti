@@ -3,6 +3,8 @@
   "name": "avejis-saiti",
   "main": "src/index.js",
   "compatibility_date": "2025-11-01",
+  // საიტი ხელმისაწვდომია avejis-saiti.<ანგარიში>.workers.dev მისამართზე (საკუთარი დომენის მიბმამდე)
+  "workers_dev": true,
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
