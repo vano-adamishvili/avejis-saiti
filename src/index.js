@@ -35,6 +35,14 @@ export default {
 
 // ფოტოები R2 საცავიდან; გასაღები უნიკალურია, ამიტომ ქეში მუდმივია
 async function serveImage(request, env, ctx, key) {
+  // საწყისი პროექტების ფოტოები კოდთან ერთად ინახება (public/seed)
+  if (/^seed\/\d{3}-(lg|sm)\.jpg$/.test(key)) {
+    const r = await env.ASSETS.fetch(new URL('/' + key, request.url));
+    if (!r.ok) return new Response('Not found', { status: 404 });
+    const h = new Headers(r.headers);
+    h.set('cache-control', 'public, max-age=31536000, immutable');
+    return new Response(r.body, { headers: h });
+  }
   if (!/^[a-z0-9]+\/[a-f0-9-]{36}\.(jpg|png|webp)$/.test(key)) return new Response('Not found', { status: 404 });
   const cache = caches.default;
   const cacheKey = new Request(new URL(request.url).toString(), { method: 'GET' });
