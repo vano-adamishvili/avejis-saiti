@@ -36,7 +36,7 @@ export default {
 // ფოტოები R2 საცავიდან; გასაღები უნიკალურია, ამიტომ ქეში მუდმივია
 async function serveImage(request, env, ctx, key) {
   // საწყისი პროექტების ფოტოები კოდთან ერთად ინახება (public/seed)
-  if (/^seed\/\d{3}-(lg|sm)\.jpg$/.test(key)) {
+  if (/^seed\/\d{3}-(lg|md|sm)\.jpg$/.test(key)) {
     const r = await env.ASSETS.fetch(new URL('/' + key, request.url));
     if (!r.ok) return new Response('Not found', { status: 404 });
     const h = new Headers(r.headers);

@@ -12,22 +12,24 @@ export async function getCategories(env, { withCounts = false } = {}) {
   const { results } = await env.DB.prepare(`
     SELECT c.id, c.slug, c.name, c.sort, c.image_key,
       (SELECT COUNT(*) FROM projects p WHERE p.category_id = c.id AND p.status = 'published') AS count,
-      (SELECT ph.key_sm FROM projects p
+      (SELECT json_object('sm', ph.key_sm, 'md', ph.key_md, 'lg', ph.key_lg, 'w', ph.width, 'h', ph.height) FROM projects p
          JOIN photos ph ON ph.id = COALESCE(p.cover_photo_id, (SELECT id FROM photos WHERE project_id = p.id ORDER BY sort, id LIMIT 1))
         WHERE p.category_id = c.id AND p.status = 'published'
-        ORDER BY p.featured DESC, p.published_at DESC LIMIT 1) AS fallback_sm,
-      (SELECT ph.key_lg FROM projects p
-         JOIN photos ph ON ph.id = COALESCE(p.cover_photo_id, (SELECT id FROM photos WHERE project_id = p.id ORDER BY sort, id LIMIT 1))
-        WHERE p.category_id = c.id AND p.status = 'published'
-        ORDER BY p.featured DESC, p.published_at DESC LIMIT 1) AS fallback_lg
+        ORDER BY p.featured DESC, p.published_at DESC LIMIT 1) AS fallback
     FROM categories c ORDER BY c.sort, c.id`).all();
+  for (const r of results) {
+    const f = r.fallback ? JSON.parse(r.fallback) : null;
+    delete r.fallback;
+    r.fallback_sm = f?.sm || null; r.fallback_md = f?.md || null; r.fallback_lg = f?.lg || null;
+    r.fallback_w = f?.w || 0; r.fallback_h = f?.h || 0;
+  }
   return results;
 }
 
 const PROJECT_CARD_SQL = `
   SELECT p.id, p.slug, p.title, p.status, p.featured, p.featured_sort, p.is_sample, p.category_id, p.published_at, p.updated_at,
     c.name AS category_name, c.slug AS category_slug,
-    cp.key_sm AS cover_sm, cp.key_lg AS cover_lg, cp.width AS cover_w, cp.height AS cover_h,
+    cp.key_sm AS cover_sm, cp.key_md AS cover_md, cp.key_lg AS cover_lg, cp.width AS cover_w, cp.height AS cover_h,
     (SELECT COUNT(*) FROM photos WHERE project_id = p.id) AS photo_count
   FROM projects p
   LEFT JOIN categories c ON c.id = p.category_id
@@ -64,7 +66,7 @@ export async function getProjectById(env, id) {
 }
 
 export async function getPhotos(env, projectId) {
-  const { results } = await env.DB.prepare('SELECT id, key_lg, key_sm, width, height, sort FROM photos WHERE project_id = ? ORDER BY sort, id').bind(projectId).all();
+  const { results } = await env.DB.prepare('SELECT id, key_lg, key_md, key_sm, width, height, sort FROM photos WHERE project_id = ? ORDER BY sort, id').bind(projectId).all();
   return results;
 }
 

@@ -29,3 +29,22 @@ export async function deleteObjects(env, keys) {
   if (env.PHOTOS) await env.PHOTOS.delete(list);
   else if (env.PHOTOS_KV) await Promise.all(list.map((k) => env.PHOTOS_KV.delete(k)));
 }
+
+// არსებობს თუ არა ფაილი (საწყისი ფოტოები კოდთან ერთად ინახება და აქ ითვლება არსებულად)
+export async function objectExists(env, key) {
+  if (!key) return false;
+  if (key.startsWith('seed/')) {
+    if (!/^seed\/\d{3}-(lg|md|sm)\.jpg$/.test(key) || !env.ASSETS) return false;
+    const r = await env.ASSETS.fetch(new Request('https://assets.local/' + key, { method: 'HEAD' }));
+    return r.ok;
+  }
+  if (env.PHOTOS) return !!(await env.PHOTOS.head(key));
+  if (env.PHOTOS_KV) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = await env.PHOTOS_KV.getWithMetadata(key, { type: 'stream' });
+      if (r.value) { await r.value.cancel().catch(() => {}); return true; }
+      await new Promise((res) => setTimeout(res, 400));
+    }
+  }
+  return false;
+}
