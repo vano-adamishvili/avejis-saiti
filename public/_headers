@@ -1,0 +1,7 @@
+/admin/*
+  X-Robots-Tag: noindex
+  Cache-Control: no-cache
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+/assets/*
+  Cache-Control: public, max-age=86400

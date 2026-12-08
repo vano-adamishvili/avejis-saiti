@@ -1,0 +1,76 @@
+// მონაცემთა ბაზიდან წაკითხვა (საჯარო გვერდებისა და ადმინისთვის)
+
+export async function getSettings(env) {
+  const { results } = await env.DB.prepare('SELECT key, value FROM settings').all();
+  const s = {};
+  for (const r of results) s[r.key] = r.value;
+  return s;
+}
+
+// კატეგორიები ფოტოთი: თუ კატეგორიას საკუთარი ფოტო არ აქვს, ვიღებთ ბოლო გამოქვეყნებული პროექტის ყდას
+export async function getCategories(env, { withCounts = false } = {}) {
+  const { results } = await env.DB.prepare(`
+    SELECT c.id, c.slug, c.name, c.sort, c.image_key,
+      (SELECT COUNT(*) FROM projects p WHERE p.category_id = c.id AND p.status = 'published') AS count,
+      (SELECT ph.key_sm FROM projects p
+         JOIN photos ph ON ph.id = COALESCE(p.cover_photo_id, (SELECT id FROM photos WHERE project_id = p.id ORDER BY sort, id LIMIT 1))
+        WHERE p.category_id = c.id AND p.status = 'published'
+        ORDER BY p.featured DESC, p.published_at DESC LIMIT 1) AS fallback_sm,
+      (SELECT ph.key_lg FROM projects p
+         JOIN photos ph ON ph.id = COALESCE(p.cover_photo_id, (SELECT id FROM photos WHERE project_id = p.id ORDER BY sort, id LIMIT 1))
+        WHERE p.category_id = c.id AND p.status = 'published'
+        ORDER BY p.featured DESC, p.published_at DESC LIMIT 1) AS fallback_lg
+    FROM categories c ORDER BY c.sort, c.id`).all();
+  return results;
+}
+
+const PROJECT_CARD_SQL = `
+  SELECT p.id, p.slug, p.title, p.status, p.featured, p.featured_sort, p.is_sample, p.category_id, p.published_at, p.updated_at,
+    c.name AS category_name, c.slug AS category_slug,
+    cp.key_sm AS cover_sm, cp.key_lg AS cover_lg, cp.width AS cover_w, cp.height AS cover_h,
+    (SELECT COUNT(*) FROM photos WHERE project_id = p.id) AS photo_count
+  FROM projects p
+  LEFT JOIN categories c ON c.id = p.category_id
+  LEFT JOIN photos cp ON cp.id = COALESCE(p.cover_photo_id, (SELECT id FROM photos WHERE project_id = p.id ORDER BY sort, id LIMIT 1))`;
+
+export async function listPublished(env, { categoryId = null, featuredOnly = false, excludeId = null, limit = 200 } = {}) {
+  const where = ["p.status = 'published'"];
+  const args = [];
+  if (categoryId) { where.push('p.category_id = ?'); args.push(categoryId); }
+  if (featuredOnly) where.push('p.featured = 1');
+  if (excludeId) { where.push('p.id != ?'); args.push(excludeId); }
+  const order = featuredOnly ? 'p.featured_sort, p.published_at DESC' : 'p.published_at DESC, p.id DESC';
+  const { results } = await env.DB.prepare(`${PROJECT_CARD_SQL} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${Number(limit)}`).bind(...args).all();
+  return results;
+}
+
+export async function listAllForAdmin(env) {
+  const { results } = await env.DB.prepare(`${PROJECT_CARD_SQL} ORDER BY p.status = 'draft' DESC, p.updated_at DESC, p.id DESC`).all();
+  return results;
+}
+
+export async function getProjectBySlug(env, slug) {
+  let p = await env.DB.prepare(`SELECT p.*, c.name AS category_name, c.slug AS category_slug FROM projects p
+    LEFT JOIN categories c ON c.id = p.category_id WHERE p.slug = ?`).bind(slug).first();
+  if (p) return { project: p };
+  const r = await env.DB.prepare('SELECT p.slug FROM slug_redirects r JOIN projects p ON p.id = r.project_id WHERE r.old_slug = ?').bind(slug).first();
+  if (r) return { redirect: r.slug };
+  return {};
+}
+
+export async function getProjectById(env, id) {
+  return env.DB.prepare(`SELECT p.*, c.name AS category_name, c.slug AS category_slug FROM projects p
+    LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?`).bind(id).first();
+}
+
+export async function getPhotos(env, projectId) {
+  const { results } = await env.DB.prepare('SELECT id, key_lg, key_sm, width, height, sort FROM photos WHERE project_id = ? ORDER BY sort, id').bind(projectId).all();
+  return results;
+}
+
+// ყდის ფოტო პირველ ადგილზე, დანარჩენი — მფლობელის თანმიმდევრობით
+export function orderWithCover(photos, coverId) {
+  const cover = photos.find((p) => p.id === coverId);
+  if (!cover) return photos;
+  return [cover, ...photos.filter((p) => p.id !== coverId)];
+}
