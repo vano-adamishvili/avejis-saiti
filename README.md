@@ -101,6 +101,13 @@ npm run deploy
 
 ზუსტი და მიმდინარე ფასები: [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [D1](https://developers.cloudflare.com/d1/platform/pricing/), [KV](https://developers.cloudflare.com/kv/platform/pricing/), [R2](https://developers.cloudflare.com/r2/pricing/), [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/).
 
+## მთავარი გვერდის გარეკანი
+
+- გარეკანზე ჩანს „შერჩეული პროექტების“ პირველი სამი პროექტი (ადმინი → პროექტები → შერჩეული პროექტები, თანმიმდევრობა ისრებით).
+- თითოეული პროექტის გვერდზე, „ყდის ფოკუსში“, დააჭირეთ ფოტოს იმ წერტილს, რომელიც ჭრისას აუცილებლად უნდა ჩანდეს. იგივე ფოკუსი გამოიყენება ტელეფონზე, კომპიუტერზე და გადიდებულ დეტალში.
+- სათაური და პატარა წარწერა იცვლება „საიტის პარამეტრებში“.
+- ფერები და მოძრაობის დრო ერთ ადგილზეა: `public/assets/site.css`-ის თავში (`--paper`, `--ink`, `--terracotta`, `--sage`, `--stone`, `--door-ms`).
+
 ## 7. უსაფრთხოება
 
 - ადმინის ყველა ცვლილება სერვერზე მოწმდება (სესია D1-ში, ქუქი `HttpOnly` + `SameSite=Strict`).

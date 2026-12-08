@@ -34,7 +34,9 @@
     var visible = new Set();
     var mq = window.matchMedia('(max-width: 760px)');
     var update = function () {
-      var hide = mq.matches && visible.size > 0 && fabPanel.hidden;
+      var any = false;
+      visible.forEach(function (el) { if (mq.matches || el.getAttribute('data-fab-avoid') === 'all') any = true; });
+      var hide = any && fabPanel.hidden;
       fab.classList.toggle('is-hidden', hide);
     };
     var io = new IntersectionObserver(function (entries) {
@@ -56,6 +58,12 @@
     var text = 'გამარჯობა, მომეწონა პროექტი ' + btn.dataset.title + '. მაინტერესებს მსგავსი ავეჯის დამზადება. ' + btn.dataset.url;
     var ta = sheet.querySelector('textarea');
     ta.value = text;
+    var sp = sheet.querySelector('.sheet-project');
+    if (sp) {
+      var im = sp.querySelector('img');
+      if (btn.dataset.thumb) { im.src = btn.dataset.thumb; im.hidden = false; } else im.hidden = true;
+      sp.querySelector('strong').textContent = btn.dataset.title;
+    }
     sheet.querySelector('.copied').textContent = '';
     lastFocus = btn;
     sheet.hidden = false;
@@ -261,4 +269,217 @@
     });
     lb.addEventListener('click', function (e) { if (e.target.classList.contains('lb-slide')) closeLb(); });
   }
+
+  // ================= გასრიალებული კარი =================
+  // ერთი მოძრაობა მთელ საიტზე: ძველი კადრი ადგილზე რჩება, ახალი გვერდიდან შემოდის მის ზემოდან.
+  // ახალი კადრი მოძრაობას მხოლოდ მაშინ იწყებს, როცა სურათი უკვე ჩატვირთული და გაშიფრულია.
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var DOOR_MS = 500, DOOR_EASE = 'cubic-bezier(.22, .8, .24, 1)';
+
+  function loadImg(o) {
+    var im = new Image();
+    im.decoding = 'async';
+    im.alt = o.alt || '';
+    if (o.w && o.h) { im.width = o.w; im.height = o.h; }
+    if (o.srcset) { im.sizes = o.sizes || '100vw'; im.srcset = o.srcset; }
+    im.src = o.src;
+    return new Promise(function (res) {
+      var t = setTimeout(function () { res(im); }, 10000);
+      var ok = function () { clearTimeout(t); (im.decode ? im.decode() : Promise.resolve()).catch(function () {}).then(function () { res(im); }); };
+      if (im.complete && im.naturalWidth) ok();
+      else { im.onload = ok; im.onerror = function () { clearTimeout(t); res(im); }; }
+    });
+  }
+
+  function slideDoor(container, im, dir, focus) {
+    var layer = document.createElement('span');
+    layer.className = 'door';
+    if (focus) layer.style.setProperty('--focus', focus);
+    layer.appendChild(im);
+    var olds = Array.prototype.slice.call(container.querySelectorAll('.door'));
+    var cleanup = function () {
+      layer.classList.remove('is-moving', 'from-left');
+      layer.classList.add('is-on');
+      olds.forEach(function (o) { o.remove(); });
+    };
+    if (reduceMotion.matches || !layer.animate) { container.appendChild(layer); cleanup(); return Promise.resolve(); }
+    layer.classList.add('is-moving');
+    if (dir < 0) layer.classList.add('from-left');
+    layer.style.transform = 'translateX(' + (dir < 0 ? -100 : 100) + '%)';
+    container.appendChild(layer);
+    var a = layer.animate([{ transform: 'translateX(' + (dir < 0 ? -100 : 100) + '%)' }, { transform: 'translateX(0)' }], { duration: DOOR_MS, easing: DOOR_EASE, fill: 'forwards' });
+    return a.finished.then(function () { layer.style.transform = ''; a.cancel(); cleanup(); }, cleanup);
+  }
+
+  // გადამრთველი: სწრაფი ზედიზედ დაჭერისას ბოლო არჩევანი იმარჯვებს; სურათი, წარწერა და ბმული ერთად იცვლება
+  function makeSwapper(opts) {
+    var shown = opts.start || 0, target = shown, busy = false, dirHint = 0;
+    function run() {
+      if (target === shown) { busy = false; return; }
+      busy = true;
+      var i = target;
+      var dir = dirHint || (i > shown ? 1 : -1);
+      loadImg(opts.image(i)).then(function (im) {
+        if (target !== i) { run(); return; }
+        dirHint = 0;
+        opts.apply(i, dir);
+        shown = i;
+        slideDoor(opts.container, im, dir, opts.image(i).focus).then(function () { run(); });
+      });
+    }
+    return {
+      go: function (i, dir) {
+        var n = opts.count;
+        i = ((i % n) + n) % n;
+        target = i;
+        dirHint = dir || 0;
+        if (opts.pressed) opts.pressed(i);
+        if (!busy) run();
+      },
+      get shown() { return shown; },
+      get target() { return target; },
+    };
+  }
+
+  // ================= მთავარი გვერდის გარეკანი =================
+  var cover = document.querySelector('[data-cover]');
+  var coverDataEl = document.getElementById('cover-data');
+  if (cover && coverDataEl) {
+    var slides = JSON.parse(coverDataEl.textContent);
+    var frame = cover.querySelector('[data-cover-link]');
+    var cap = cover.querySelector('[data-cover-caption]');
+    var cta = cover.querySelector('[data-cover-cta]');
+    var detail = cover.querySelector('[data-cover-detail]');
+    var btns = Array.prototype.slice.call(cover.querySelectorAll('.cover-switch button'));
+    var COVER_SIZES = '(min-width: 900px) 560px, 100vw';
+    var detailOn = function () { return detail && getComputedStyle(detail).display !== 'none'; };
+    var href = function (i) { return '/projects/' + encodeURIComponent(slides[i].slug); };
+    var fillDetail = function (i, dir) {
+      if (!detailOn()) return;
+      loadImg({ src: slides[i].lg, alt: '' }).then(function (im) {
+        if (sw && sw.shown !== i) return;
+        slideDoor(detail, im, dir || 1, slides[i].focus);
+      });
+    };
+    var sw = makeSwapper({
+      count: slides.length,
+      container: frame,
+      image: function (i) { var s = slides[i]; return { src: s.src, srcset: s.srcset, sizes: COVER_SIZES, alt: s.title, focus: s.focus, w: s.w, h: s.h }; },
+      pressed: function (i) { btns.forEach(function (b, k) { b.setAttribute('aria-pressed', String(k === i)); }); },
+      apply: function (i, dir) {
+        var s = slides[i];
+        frame.href = href(i);
+        frame.setAttribute('aria-label', s.title + ' — პროექტის გახსნა');
+        cta.href = href(i);
+        var a = document.createElement('a');
+        a.href = href(i);
+        var t = document.createElement('span'); t.className = 'cover-title'; t.textContent = s.title; a.appendChild(t);
+        if (s.cat) { var c = document.createElement('span'); c.className = 'cover-cat'; c.textContent = s.cat; a.appendChild(c); }
+        cap.replaceChildren(a);
+        if (!reduceMotion.matches) { cap.classList.remove('is-swapping'); void cap.offsetWidth; cap.classList.add('is-swapping'); }
+        setTimeout(function () { fillDetail(i, dir); }, 60);
+      },
+    });
+
+    btns.forEach(function (b, k) {
+      b.addEventListener('click', function () { sw.go(k, k > sw.target ? 1 : -1); });
+      b.addEventListener('keydown', function (e) {
+        var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        var n = (k + d + btns.length) % btns.length;
+        btns[n].focus();
+        sw.go(n, d);
+      });
+    });
+    frame.addEventListener('keydown', function (e) {
+      if (slides.length < 2) return;
+      if (e.key === 'ArrowRight') { e.preventDefault(); sw.go(sw.target + 1, 1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); sw.go(sw.target - 1, -1); }
+    });
+
+    // ჰორიზონტალური swipe ტელეფონზე; ვერტიკალური სქროლი თავისუფალია (touch-action: pan-y)
+    var sx = 0, sy = 0, st = 0, swiped = false, tracking = false;
+    frame.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse') return;
+      tracking = true; swiped = false; sx = e.clientX; sy = e.clientY; st = Date.now();
+    });
+    frame.addEventListener('pointercancel', function () { tracking = false; });
+    frame.addEventListener('pointerup', function (e) {
+      if (!tracking) return;
+      tracking = false;
+      var dx = e.clientX - sx, dy = e.clientY - sy;
+      if (slides.length > 1 && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3 && Date.now() - st < 900) {
+        swiped = true;
+        sw.go(sw.target + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+      }
+    });
+    // swipe-ის შემდეგ ბმული არ გაიხსნას; ჩვეულებრივი შეხება კი ზუსტად ნაჩვენებ პროექტს ხსნის
+    frame.addEventListener('click', function (e) {
+      if (swiped) { e.preventDefault(); swiped = false; return; }
+      if (sw.target !== sw.shown) { e.preventDefault(); }
+    }, true);
+    frame.addEventListener('dragstart', function (e) { e.preventDefault(); });
+
+    // დიდი დეტალი და მომდევნო კადრი იტვირთება მხოლოდ მთავარი ფოტოს შემდეგ
+    var afterLoad = function () {
+      var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 300); };
+      idle(function () {
+        fillDetail(sw.shown, 1);
+        if (slides.length > 1) loadImg({ src: slides[1].src, srcset: slides[1].srcset, sizes: COVER_SIZES });
+      });
+    };
+    if (document.readyState === 'complete') afterLoad(); else window.addEventListener('load', afterLoad);
+  }
+
+  // ================= კატეგორიების სარჩევი =================
+  var toc = document.querySelector('[data-toc]');
+  var tocDataEl = document.getElementById('toc-data');
+  var tocVisual = toc && toc.querySelector('.toc-visual');
+  if (toc && tocDataEl && tocVisual) {
+    var tocImgs = JSON.parse(tocDataEl.textContent);
+    var links = Array.prototype.slice.call(toc.querySelectorAll('[data-toc-i]'));
+    var first = tocImgs.findIndex(function (x) { return !!x; });
+    var tsw = makeSwapper({
+      count: tocImgs.length, start: first < 0 ? 0 : first,
+      container: tocVisual,
+      image: function (i) { var x = tocImgs[i]; return { src: x.src, srcset: x.srcset, sizes: '(min-width: 900px) 46vw, 72px' }; },
+      pressed: function (i) { links.forEach(function (l, k) { l.classList.toggle('is-on', k === i); }); },
+      apply: function () {},
+    });
+    var wide = window.matchMedia('(min-width: 900px)');
+    links.forEach(function (l, k) {
+      var on = function () { if (wide.matches && tocImgs[k]) tsw.go(k, k > tsw.target ? 1 : -1); };
+      l.addEventListener('mouseenter', on);
+      l.addEventListener('focus', on);
+    });
+  }
+
+  // ================= ბარათიდან პროექტზე: ყდა რბილად გადადის გალერეის პირველ ფოტოში =================
+  function clearVT() {
+    document.querySelectorAll('[style*="view-transition-name"]').forEach(function (el) { el.style.viewTransitionName = ''; });
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-vt]');
+    if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    clearVT();
+    var doors = a.querySelectorAll('img');
+    var im = doors[doors.length - 1];
+    if (im) im.style.viewTransitionName = 'work-cover';
+  });
+  window.addEventListener('pageshow', clearVT);
+
+  // ჰედერის ქვედა ხაზი მხოლოდ სქროლისას
+  var header = document.querySelector('.site-header');
+  if (header) {
+    var onScroll = function () { header.classList.toggle('is-scrolled', window.scrollY > 8); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  }
+  // აქტიური მენიუს პუნქტი
+  document.querySelectorAll('.nav a').forEach(function (a) {
+    var p = location.pathname;
+    var h = a.getAttribute('href');
+    if (p === h || (h === '/projects' && (p.indexOf('/projects') === 0 || p.indexOf('/category/') === 0))) a.setAttribute('aria-current', 'page');
+  });
 })();
