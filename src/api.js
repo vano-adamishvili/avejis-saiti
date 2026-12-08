@@ -6,7 +6,7 @@ import { getSettings, getCategories, listAllForAdmin, getProjectById, getPhotos 
 
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const SETTINGS_TEXT_KEYS = [
-  'business_name', 'hero_title', 'hero_text', 'facebook_url', 'phone', 'phone2', 'whatsapp', 'messenger_url',
+  'business_name', 'hero_kicker', 'hero_title', 'hero_text', 'facebook_url', 'phone', 'phone2', 'whatsapp', 'messenger_url',
   'instagram_url', 'service_area', 'work_hours', 'cta_title', 'cta_text', 'hero_position', 'hero_position_mobile',
 ];
 const SETTINGS_IMAGE_KEYS = ['logo_key', 'hero_image_key', 'hero_image_mobile_key'];
@@ -184,6 +184,11 @@ async function updateProject(request, env, id) {
       if (f === 'title' && !v) return jsonError('სათაური სავალდებულოა');
       sets.push(`${f} = ?`); args.push(v);
     }
+  }
+  if ('cover_focus' in body) {
+    const f = String(body.cover_focus || '');
+    if (f && !/^\d{1,3}% \d{1,3}%$/.test(f)) return jsonError('ფოკუსის ფორმატი არასწორია');
+    sets.push('cover_focus = ?'); args.push(f || null);
   }
   if ('category_id' in body) { sets.push('category_id = ?'); args.push(body.category_id ? Number(body.category_id) : null); }
   if ('featured' in body) {

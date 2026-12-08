@@ -220,6 +220,40 @@
     }).catch(function (e) { shell('projects', '', '<div class="err-box">' + esc(e.message) + '</div>'); });
   }
 
+  // გარეკანის ფოკუსი: მფლობელი ყდის ფოტოზე აჭერს იმ წერტილს, რომელიც ჭრისას აუცილებლად უნდა ჩანდეს
+  function focusCard(p, photos) {
+    var cover = photos.filter(function (ph) { return ph.id === p.cover_photo_id; })[0] || photos[0];
+    var f = /^\d{1,3}% \d{1,3}%$/.test(p.cover_focus || '') ? p.cover_focus : '50% 50%';
+    var xy = f.split(' ');
+    return '<section class="card"><h2>ყდის ფოკუსი</h2>' +
+      '<p class="hint">დააჭირეთ ფოტოზე იმ ადგილს, რომელიც მთავარ გვერდზე და ბარათებზე აუცილებლად უნდა ჩანდეს (მაგ., ორი მასალის შეერთება). ქვემოთ ჩანს, როგორ მოიჭრება ტელეფონსა და კომპიუტერზე. შეინახეთ ღილაკით „შენახვა“.</p>' +
+      '<div class="focus-pick" id="focus-pick"><img src="' + esc(img(cover.key_md || cover.key_sm)) + '" alt="ყდის ფოტო"><span class="focus-dot" style="left:' + xy[0] + ';top:' + xy[1] + '"></span></div>' +
+      '<div class="focus-prev"><div><img src="' + esc(img(cover.key_sm)) + '" alt="" style="aspect-ratio:4/5;object-position:' + f + '"><span class="hint">ტელეფონი</span></div>' +
+      '<div><img src="' + esc(img(cover.key_sm)) + '" alt="" style="aspect-ratio:1/1;object-position:' + f + '"><span class="hint">პატარა ფოტო</span></div>' +
+      '<div><img src="' + esc(img(cover.key_sm)) + '" alt="" style="aspect-ratio:1/2.6;object-position:' + f + '"><span class="hint">ვიწრო ჭრილი</span></div></div>' +
+      '<input type="hidden" id="f-focus" value="' + f + '">' +
+      '<button class="btn btn-sm" type="button" id="focus-reset">ცენტრში დაბრუნება</button></section>';
+  }
+  function bindFocus(onChange) {
+    var box = $('#focus-pick');
+    if (!box) return;
+    function set(v) {
+      $('#f-focus').value = v;
+      var xy = v.split(' ');
+      var dot = box.querySelector('.focus-dot');
+      dot.style.left = xy[0]; dot.style.top = xy[1];
+      Array.prototype.forEach.call(document.querySelectorAll('.focus-prev img'), function (im) { im.style.objectPosition = v; });
+      onChange();
+    }
+    box.addEventListener('click', function (e) {
+      var r = box.getBoundingClientRect();
+      var x = Math.round(Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100)));
+      var y = Math.round(Math.min(100, Math.max(0, (e.clientY - r.top) / r.height * 100)));
+      set(x + '% ' + y + '%');
+    });
+    $('#focus-reset').addEventListener('click', function () { set('50% 50%'); });
+  }
+
   function renderEditor(data, justPublished) {
     var p = data.project || { title: '', category_id: '', description: '', material: '', color: '', dimensions: '', details: '', status: 'draft', featured: 0, slug: '' };
     var photos = data.photos || [];
@@ -243,7 +277,7 @@
       '<label for="f-col">ფერი</label><input id="f-col" type="text" value="' + esc(p.color) + '">' +
       '<label for="f-dim">ზომები</label><input id="f-dim" type="text" value="' + esc(p.dimensions) + '">' +
       '<label for="f-det">სხვა დეტალები</label><textarea id="f-det">' + esc(p.details) + '</textarea></details>' +
-      '<label class="check"><input type="checkbox" id="f-feat"' + (p.featured ? ' checked' : '') + '> მთავარ გვერდზე ჩვენება („შერჩეული პროექტები“)</label>' +
+      '<label class="check"><input type="checkbox" id="f-feat"' + (p.featured ? ' checked' : '') + '> მთავარ გვერდზე ჩვენება („შერჩეული პროექტები“; პირველი სამი გარეკანზე ჩანს)</label>' +
       (isNew ? '' : '<details><summary>ბმულის მისამართი</summary><p class="hint">ბმული: ' + esc(location.origin) + '/projects/<b>' + esc(p.slug) + '</b>. სათაურის შეცვლა ბმულს არ ცვლის. თუ მისამართს მაინც შეცვლით, ძველი ბმულიც იმუშავებს.</p>' +
         '<input id="f-slug" type="text" value="' + esc(p.slug) + '" pattern="[a-z0-9]+(-[a-z0-9]+)*">' +
         (data.old_slugs && data.old_slugs.length ? '<p class="hint">ძველი ბმულები (გადამისამართდება): ' + data.old_slugs.map(esc).join(', ') + '</p>' : '') + '</details>') +
@@ -265,6 +299,7 @@
       }).join('') + '</div>' +
       (photos.length ? '<p class="hint">„ყდა“ — მთავარი ფოტო: ჩანს ბარათზე, პროექტის თავში და Facebook-ზე გაზიარებისას.</p>' : '') +
       '</section>' +
+      (photos.length ? focusCard(p, photos) : '') +
       (isNew ? '' : '<section class="card"><h2>პროექტის წაშლა</h2><button class="btn btn-danger" id="del">პროექტის წაშლა</button></section>') +
       '<div class="actionbar"><div class="wrap">' +
       '<button class="btn" id="save">' + (p.status === 'published' ? 'შენახვა' : 'შავი მონახაზი') + '</button>' +
@@ -275,6 +310,7 @@
 
     var form = $('#pform');
     form.addEventListener('input', function () { dirty = true; });
+    bindFocus(function () { dirty = true; });
 
     function collect() {
       var b = {
@@ -282,6 +318,8 @@
         material: $('#f-mat').value, color: $('#f-col').value, dimensions: $('#f-dim').value, details: $('#f-det').value,
         featured: $('#f-feat').checked,
       };
+      var fz = $('#f-focus');
+      if (fz) b.cover_focus = fz.value;
       var slug = $('#f-slug');
       if (slug && slug.value.trim() && slug.value.trim() !== p.slug) b.slug = slug.value.trim();
       return b;
@@ -527,11 +565,9 @@
       '<section class="card"><h2>სახელოსნო</h2>' + field('business_name', 'სახელოსნოს სახელი', s) +
       imgField('logo_key', 'ლოგო', 'სასურველია კვადრატული.', s) + '</section>' +
       '<section class="card"><h2>მთავარი გვერდი</h2>' +
-      imgField('hero_image_key', 'მთავარი ფოტო (კომპიუტერი)', 'ფართო ფოტო, სადაც ინტერიერის მასშტაბი ჩანს. თუ ცარიელია, გამოიყენება პირველი შერჩეული პროექტის ყდა.', s) +
-      '<label for="s-hero_position">ფოტოს რომელი ნაწილი ჩანდეს კომპიუტერზე</label>' + posSelect('s-hero_position', s.hero_position) +
-      imgField('hero_image_mobile_key', 'მთავარი ფოტო ტელეფონისთვის (არასავალდებულო)', 'ვერტიკალური კადრი ავეჯის მთავარი დეტალით. თუ ცარიელია, ტელეფონზეც ზედა ფოტო ჩანს.', s) +
-      '<label for="s-hero_position_mobile">ფოტოს რომელი ნაწილი ჩანდეს ტელეფონზე</label>' + posSelect('s-hero_position_mobile', s.hero_position_mobile) +
-      field('hero_title', 'სათაური', s) + field('hero_text', 'მოკლე წინადადება', s, 'textarea') +
+      '<p class="hint">გარეკანზე ჩანს „შერჩეული პროექტების“ პირველი სამი პროექტი, იმავე თანმიმდევრობით (შეცვლა: პროექტები → შერჩეული პროექტები). ფოტოს რომელი ნაწილი ჩანდეს, ირჩევა თითოეული პროექტის გვერდზე, „ყდის ფოკუსში“.</p>' +
+      field('hero_kicker', 'პატარა წარწერა სათაურის ზემოთ', s) +
+      field('hero_title', 'სათაური', s) + field('hero_text', 'აღწერა საძიებო სისტემებისა და გაზიარებისთვის', s, 'textarea') +
       field('cta_title', 'ბოლო მოწვევის სათაური', s) + field('cta_text', 'ბოლო მოწვევის ტექსტი', s) + '</section>' +
       '<section class="card"><h2>კონტაქტი</h2><p class="hint">ცარიელი არხი საიტზე არ გამოჩნდება.</p>' +
       field('phone', 'ტელეფონი', s, 'tel', 'მაგ.: +995 5XX XX XX XX') + field('phone2', 'დამატებითი ტელეფონი', s, 'tel') +
@@ -556,8 +592,6 @@
     $('#ssave').onclick = function () {
       var b = {};
       $$('[data-key]').forEach(function (el) { b[el.dataset.key] = el.value; });
-      b.hero_position = $('#s-hero_position').value;
-      b.hero_position_mobile = $('#s-hero_position_mobile').value;
       api('PUT', '/settings', b).then(function (d) { dirty = false; toast('შენახულია'); renderSettings(d.settings); }).catch(function (e) { toast(e.message, true); });
     };
     $$('[data-img]').forEach(function (b) {
