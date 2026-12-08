@@ -27,13 +27,15 @@ export async function getCategories(env, { withCounts = false } = {}) {
 }
 
 const PROJECT_CARD_SQL = `
-  SELECT p.id, p.slug, p.title, p.status, p.featured, p.featured_sort, p.cover_focus, p.is_sample, p.category_id, p.published_at, p.updated_at,
+  SELECT p.id, p.slug, p.title, p.status, p.featured, p.featured_sort, p.cover_focus, p.detail_photo_id, p.is_sample, p.category_id, p.published_at, p.updated_at,
     c.name AS category_name, c.slug AS category_slug,
     cp.key_sm AS cover_sm, cp.key_md AS cover_md, cp.key_lg AS cover_lg, cp.width AS cover_w, cp.height AS cover_h,
+    dp.key_sm AS detail_sm, dp.key_md AS detail_md, dp.key_lg AS detail_lg, dp.width AS detail_w, dp.height AS detail_h,
     (SELECT COUNT(*) FROM photos WHERE project_id = p.id) AS photo_count
   FROM projects p
   LEFT JOIN categories c ON c.id = p.category_id
-  LEFT JOIN photos cp ON cp.id = COALESCE(p.cover_photo_id, (SELECT id FROM photos WHERE project_id = p.id ORDER BY sort, id LIMIT 1))`;
+  LEFT JOIN photos cp ON cp.id = COALESCE(p.cover_photo_id, (SELECT id FROM photos WHERE project_id = p.id ORDER BY sort, id LIMIT 1))
+  LEFT JOIN photos dp ON dp.id = p.detail_photo_id AND dp.project_id = p.id`;
 
 export async function listPublished(env, { categoryId = null, featuredOnly = false, excludeId = null, limit = 200 } = {}) {
   const where = ["p.status = 'published'"];

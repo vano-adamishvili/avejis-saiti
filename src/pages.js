@@ -3,7 +3,7 @@ import { esc, imgUrl, digitsOnly, telHref, safeUrl, truncate } from './util.js';
 import { getSettings, getCategories, listPublished, getProjectBySlug, getPhotos, orderWithCover } from './data.js';
 import { getAdmin } from './auth.js';
 
-const ASSET_V = '4';
+const ASSET_V = '5';
 
 function html(body, status = 200, extra = {}) {
   return new Response(body, {
@@ -187,53 +187,88 @@ function worksGrid(list, eagerCount = 0) {
 }
 
 // ---------------- მთავარი გვერდი ----------------
-const COVER_SIZES = '(min-width: 900px) 560px, 100vw';
 
 export async function homePage(env, url) {
-  const [s, cats, featured] = await Promise.all([getSettings(env), getCategories(env), listPublished(env, { featuredOnly: true, limit: 24 })]);
-  // გარეკანი: ადმინში „შერჩეული პროექტების“ პირველი სამი; თუ არცერთი არაა მონიშნული — ბოლო გამოქვეყნებული
-  let slidesSrc = featured.filter((p) => p.cover_sm || p.cover_lg).slice(0, 3);
-  if (!slidesSrc.length) slidesSrc = (await listPublished(env, { limit: 3 })).filter((p) => p.cover_sm || p.cover_lg);
-  const slides = slidesSrc.map((p) => {
-    const v = photoSet(coverOf(p));
-    return {
-      slug: p.slug, title: p.title, cat: p.category_name || '', focus: focusOf(p.cover_focus),
-      srcset: v.srcset, src: imgUrl(v.md), lg: imgUrl(v.lg), sm: imgUrl(v.sm), w: v.w, h: v.h,
-    };
-  });
-  const first = slides[0];
+  const [s, cats, featuredAll] = await Promise.all([getSettings(env), getCategories(env), listPublished(env, { featuredOnly: true, limit: 24 })]);
+  // პირველი ეკრანი ეთმობა ერთ გამორჩეულ ნამუშევარს („შერჩეული პროექტების“ პირველი), შემდეგ — სამი პროექტი საერთო ხედით და დეტალით
+  let featured = featuredAll.filter((p) => p.cover_sm || p.cover_lg);
+  if (featured.length < 4) {
+    const extra = (await listPublished(env, { limit: 8 })).filter((p) => (p.cover_sm || p.cover_lg) && !featured.some((f) => f.id === p.id));
+    featured = featured.concat(extra).slice(0, 4);
+  }
+  const heroP = featured[0] || null;
+  const showcase = featured.slice(1, 4);
   const ch = channels(s);
   const kicker = s.hero_kicker || 'ავეჯი შეკვეთით';
-  const title = s.hero_title || 'თქვენს ზომებზე შექმნილი ავეჯი';
+  const title = s.hero_title || 'ავეჯი თქვენი სივრცისთვის';
+  const lead = s.hero_lead || '';
 
-  const cover = `
-  <section class="cover${first ? '' : ' cover-empty'}" data-cover aria-labelledby="cover-h">
-    <div class="cover-head">
+  let heroImg = '';
+  if (heroP) {
+    const v = photoSet(coverOf(heroP));
+    heroImg = `<img src="${esc(imgUrl(v.md))}" srcset="${esc(v.srcset)}" sizes="(min-width: 900px) 62vw, 100vw" alt="${esc(heroP.title)}" ${v.w ? `width="${v.w}" height="${v.h}"` : ''} fetchpriority="high" decoding="async" style="object-position:${esc(focusOf(heroP.cover_focus))}">`;
+  }
+  const hero = `
+  <section class="hero2${heroP ? '' : ' hero2-plain'}" aria-labelledby="hero-h">
+    <div class="hero2-text">
       <p class="cover-kicker">${esc(kicker)}</p>
-      <h1 id="cover-h">${esc(title)}</h1>
+      <h1 id="hero-h">${esc(title)}</h1>
+      ${lead ? `<p class="hero2-lead">${esc(lead)}</p>` : ''}
+      <a class="btn btn-ink" href="#projects">ნახე შესრულებული პროექტები</a>
     </div>
-    ${first ? `
-    <div class="cover-media">
-      <div class="cover-stage" data-fab-avoid="all">
-        <a class="cover-frame" href="/projects/${esc(first.slug)}" data-cover-link data-vt aria-label="${esc(first.title)} — პროექტის გახსნა">
-          <span class="door is-on" style="--focus:${esc(first.focus)}">
-            <img src="${esc(first.src)}" srcset="${esc(first.srcset)}" sizes="${COVER_SIZES}" alt="${esc(first.title)}" ${first.w ? `width="${first.w}" height="${first.h}"` : ''} fetchpriority="high" decoding="async">
-          </span>
-        </a>
-        <div class="cover-detail" aria-hidden="true" data-cover-detail></div>
-      </div>
-      <div class="cover-meta" data-fab-avoid="all">
-        <p class="cover-caption" data-cover-caption><a href="/projects/${esc(first.slug)}" data-vt-link><span class="cover-title">${esc(first.title)}</span>${first.cat ? `<span class="cover-cat">${esc(first.cat)}</span>` : ''}</a></p>
-        ${slides.length > 1 ? `<div class="cover-switch" role="group" aria-label="პროექტის არჩევა">
-          ${slides.map((sl, i) => `<button type="button" data-to="${i}" aria-pressed="${i === 0}" aria-label="${esc(sl.title)}"><img src="${esc(sl.sm)}" alt="" width="48" height="60" loading="${i === 0 ? 'eager' : 'lazy'}" decoding="async" style="object-position:${esc(sl.focus)}"></button>`).join('')}
-        </div>` : ''}
-      </div>
-    </div>` : ''}
-    <div class="cover-cta" data-fab-avoid="all">
-      <a class="btn btn-ink" href="${first ? `/projects/${esc(first.slug)}` : '/projects'}" data-cover-cta>${first ? 'პროექტის ნახვა' : 'ნამუშევრების ნახვა'}</a>
-    </div>
-    ${slides.length ? `<script type="application/json" id="cover-data">${JSON.stringify(slides).replace(/</g, '\\u003c')}</script>` : ''}
+    ${heroP ? `<figure class="hero2-media" data-fab-avoid>
+      <a class="hero2-photo" href="/projects/${esc(heroP.slug)}" data-vt style="--ar:${heroP.cover_w && heroP.cover_h ? (heroP.cover_w / heroP.cover_h).toFixed(3) : '1.333'}">${heroImg}</a>
+      <figcaption><a class="text-link" href="/projects/${esc(heroP.slug)}">${esc(heroP.title)}</a></figcaption>
+    </figure>` : ''}
   </section>`;
+
+  // „მსგავსი ავეჯი ჩემი ზომებით“: WhatsApp-ით ერთი შეხებით, მზა ტექსტით; სხვა შემთხვევაში — პანელი კოპირებით
+  const askText = (p) => `გამარჯობა, მაინტერესებს ${p.title} ჩემი ზომებით. შეგიძლიათ ღირებულება შემიფასოთ?\n${url.origin}/projects/${p.slug}`;
+  const askBtn = (p) => {
+    const thumb = imgUrl(photoSet(coverOf(p)).sm);
+    if (ch.whatsapp) {
+      return `<a class="btn btn-ink" href="${esc(ch.whatsapp)}?text=${encodeURIComponent(askText(p))}" target="_blank" rel="noopener">${ICONS.whatsapp}<span>მსგავსი ავეჯი ჩემი ზომებით</span></a>`;
+    }
+    return `<button class="btn btn-ink" type="button" data-similar data-msg="${esc(askText(p))}" data-title="${esc(p.title)}" data-url="${esc(url.origin + '/projects/' + p.slug)}" data-thumb="${esc(thumb)}">მსგავსი ავეჯი ჩემი ზომებით</button>`;
+  };
+
+  const rows = showcase.map((p, i) => {
+    const cv = coverOf(p);
+    const v = photoSet(cv);
+    const ar = v.w && v.h ? v.w / v.h : 0.75;
+    const focus = focusOf(p.cover_focus);
+    // დეტალი: მფლობელის არჩეული ახლო კადრი; თუ არ არის — მაღალი გარჩევადობის ყდის ფრაგმენტი ფოკუსთან; თუ ფოტო პატარაა — დეტალის გარეშე
+    let detail = '';
+    if (p.detail_lg || p.detail_sm) {
+      const dv = photoSet({ key_sm: p.detail_sm, key_md: p.detail_md, key_lg: p.detail_lg, width: p.detail_w, height: p.detail_h });
+      detail = `<a class="show-detail" href="/projects/${esc(p.slug)}" style="--ar:${dv.w && dv.h ? (dv.w / dv.h).toFixed(3) : '0.75'}" tabindex="-1" aria-hidden="true">
+        <img src="${esc(imgUrl(dv.sm))}" srcset="${esc(dv.srcset)}" sizes="(min-width: 900px) 30vw, 1px" alt="" ${dv.w ? `width="${dv.w}" height="${dv.h}"` : ''} loading="lazy" decoding="async"></a>`;
+    } else if (v.w >= 1400) {
+      detail = `<a class="show-detail is-crop" href="/projects/${esc(p.slug)}" style="--ar:0.8;--focus:${esc(focus)}" tabindex="-1" aria-hidden="true">
+        <img src="${esc(imgUrl(v.lg))}" alt="" ${v.w ? `width="${v.w}" height="${v.h}"` : ''} loading="lazy" decoding="async"></a>`;
+    }
+    return `
+    <article class="show${i % 2 ? ' is-flip' : ''}${detail ? '' : ' no-detail'}" aria-labelledby="show-${i}">
+      <a class="show-main" href="/projects/${esc(p.slug)}" data-vt data-fab-avoid style="--ar:${ar.toFixed(3)}">
+        <img src="${esc(imgUrl(v.md))}" srcset="${esc(v.srcset)}" sizes="${detail ? '(min-width: 900px) 56vw' : '(min-width: 900px) 70vw'}, calc(100vw - 32px)" alt="${esc(p.title)}" ${v.w ? `width="${v.w}" height="${v.h}"` : ''} loading="lazy" decoding="async" style="object-position:${esc(focus)}">
+      </a>
+      <div class="show-side">
+        ${detail}
+        <div class="show-text" data-fab-avoid>
+          <h3 id="show-${i}"><a href="/projects/${esc(p.slug)}">${esc(p.title)}</a></h3>
+          <p class="show-meta">${p.category_name ? esc(p.category_name) : ''}${p.photo_count > 1 ? `<span>${p.photo_count} ფოტო</span>` : ''}</p>
+          ${askBtn(p)}
+          <a class="text-link show-more" href="/projects/${esc(p.slug)}">ყველა ფოტო</a>
+        </div>
+      </div>
+    </article>`;
+  }).join('');
+
+  const showSection = rows ? `
+  <section class="wrap shows" id="projects" aria-labelledby="shows-h">
+    <div class="section-head"><h2 id="shows-h">შესრულებული პროექტები</h2><a class="text-link" href="/projects">ყველა ნამუშევარი</a></div>
+    ${rows}
+  </section>` : '';
 
   // კატეგორიები ჟურნალის სარჩევივით: მარცხნივ სახელები, მარჯვნივ ერთი დიდი ფოტო
   const visibleCats = cats.filter((c) => c.count > 0);
@@ -250,7 +285,7 @@ export async function homePage(env, url) {
   const catSection = visibleCats.length ? `
   <section class="toc wrap" aria-labelledby="toc-h" data-toc>
     <div class="toc-list">
-      <h2 id="toc-h">კატეგორიები</h2>
+      <h2 id="toc-h">სხვა ნამუშევრები</h2>
       <ol>
         ${visibleCats.map((c, i) => {
           const im = catImgs[i];
@@ -267,18 +302,10 @@ export async function homePage(env, url) {
     <script type="application/json" id="toc-data">${JSON.stringify(catImgs).replace(/</g, '\\u003c')}</script>
   </section>` : '';
 
-  const heroSlugs = new Set(slides.map((x) => x.slug));
-  const more = featured.filter((p) => !heroSlugs.has(p.slug));
-  const featSection = more.length ? `
-  <section class="section wrap" aria-labelledby="feat-h">
-    <div class="section-head"><h2 id="feat-h">შერჩეული პროექტები</h2><a class="text-link" href="/projects">ყველა ნამუშევარი</a></div>
-    ${worksGrid(more)}
-  </section>` : '';
-
-  const body = `${cover}${catSection}${featSection}${ctaBlock(s, ch)}`;
+  const body = `${hero}${showSection}${catSection}${ctaBlock(s, ch)}${ch.whatsapp ? '' : similarSheet(ch)}`;
   return html(layout({
     s, url, title: '', description: s.hero_text || title, bodyClass: 'home',
-    image: first ? { key: slidesSrc[0].cover_lg, width: first.w, height: first.h } : null, body,
+    image: heroP ? { key: heroP.cover_lg, width: heroP.cover_w, height: heroP.cover_h } : null, body,
   }));
 }
 

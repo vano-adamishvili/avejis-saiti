@@ -6,7 +6,7 @@ import { getSettings, getCategories, listAllForAdmin, getProjectById, getPhotos 
 
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const SETTINGS_TEXT_KEYS = [
-  'business_name', 'hero_kicker', 'hero_title', 'hero_text', 'facebook_url', 'phone', 'phone2', 'whatsapp', 'messenger_url',
+  'business_name', 'hero_kicker', 'hero_title', 'hero_lead', 'hero_text', 'facebook_url', 'phone', 'phone2', 'whatsapp', 'messenger_url',
   'instagram_url', 'service_area', 'work_hours', 'cta_title', 'cta_text', 'hero_position', 'hero_position_mobile',
 ];
 const SETTINGS_IMAGE_KEYS = ['logo_key', 'hero_image_key', 'hero_image_mobile_key'];
@@ -189,6 +189,14 @@ async function updateProject(request, env, id) {
     const f = String(body.cover_focus || '');
     if (f && !/^\d{1,3}% \d{1,3}%$/.test(f)) return jsonError('ფოკუსის ფორმატი არასწორია');
     sets.push('cover_focus = ?'); args.push(f || null);
+  }
+  if ('detail_photo_id' in body) {
+    const did = body.detail_photo_id ? Number(body.detail_photo_id) : null;
+    if (did) {
+      const ok = await env.DB.prepare('SELECT id FROM photos WHERE id = ? AND project_id = ?').bind(did, id).first();
+      if (!ok) return jsonError('ფოტო ამ პროექტს არ ეკუთვნის');
+    }
+    sets.push('detail_photo_id = ?'); args.push(did);
   }
   if ('category_id' in body) { sets.push('category_id = ?'); args.push(body.category_id ? Number(body.category_id) : null); }
   if ('featured' in body) {

@@ -277,7 +277,7 @@
       '<label for="f-col">ფერი</label><input id="f-col" type="text" value="' + esc(p.color) + '">' +
       '<label for="f-dim">ზომები</label><input id="f-dim" type="text" value="' + esc(p.dimensions) + '">' +
       '<label for="f-det">სხვა დეტალები</label><textarea id="f-det">' + esc(p.details) + '</textarea></details>' +
-      '<label class="check"><input type="checkbox" id="f-feat"' + (p.featured ? ' checked' : '') + '> მთავარ გვერდზე ჩვენება („შერჩეული პროექტები“; პირველი სამი გარეკანზე ჩანს)</label>' +
+      '<label class="check"><input type="checkbox" id="f-feat"' + (p.featured ? ' checked' : '') + '> მთავარ გვერდზე ჩვენება („შერჩეული პროექტები“: პირველი — პირველ ეკრანზე, შემდეგი სამი — „შესრულებულ პროექტებში“)</label>' +
       (isNew ? '' : '<details><summary>ბმულის მისამართი</summary><p class="hint">ბმული: ' + esc(location.origin) + '/projects/<b>' + esc(p.slug) + '</b>. სათაურის შეცვლა ბმულს არ ცვლის. თუ მისამართს მაინც შეცვლით, ძველი ბმულიც იმუშავებს.</p>' +
         '<input id="f-slug" type="text" value="' + esc(p.slug) + '" pattern="[a-z0-9]+(-[a-z0-9]+)*">' +
         (data.old_slugs && data.old_slugs.length ? '<p class="hint">ძველი ბმულები (გადამისამართდება): ' + data.old_slugs.map(esc).join(', ') + '</p>' : '') + '</details>') +
@@ -291,13 +291,14 @@
           (cover ? '<span class="cover-tag">ყდა</span>' : '') + '<span class="num">' + (i + 1) + '</span>' +
           '<div class="tools">' +
           (cover ? '<button class="btn" disabled>★ ყდაა</button>' : '<button class="btn" data-act="cover">☆ ყდად</button>') +
+          (ph.id === p.detail_photo_id ? '<button class="btn" data-act="undetail" aria-pressed="true">✓ დეტალია</button>' : '<button class="btn" data-act="detail">დეტალად</button>') +
           '<button class="btn" data-act="replace">ჩანაცვლება</button>' +
           '<button class="btn" data-act="left" ' + (i === 0 ? 'disabled' : '') + ' aria-label="წინ გადატანა">← წინ</button>' +
           '<button class="btn" data-act="right" ' + (i === photos.length - 1 ? 'disabled' : '') + ' aria-label="უკან გადატანა">უკან →</button>' +
           '<button class="btn btn-danger" data-act="delete" style="grid-column:1/-1">წაშლა</button>' +
           '</div></div>';
       }).join('') + '</div>' +
-      (photos.length ? '<p class="hint">„ყდა“ — მთავარი ფოტო: ჩანს ბარათზე, პროექტის თავში და Facebook-ზე გაზიარებისას.</p>' : '') +
+      (photos.length ? '<p class="hint">„ყდა“ — მთავარი ფოტო: ჩანს ბარათზე, პროექტის თავში და Facebook-ზე გაზიარებისას. „დეტალი“ — ახლო კადრი (მასალა, სახელური, შიდა თაროები), რომელიც მთავარ გვერდზე ყდის გვერდით ჩანს. თუ დეტალი არ არის არჩეული და ყდა მაღალი ხარისხისაა, ნაჩვენები იქნება ყდის გადიდებული ფრაგმენტი ფოკუსის წერტილთან.</p>' : '') +
       '</section>' +
       (photos.length ? focusCard(p, photos) : '') +
       (isNew ? '' : '<section class="card"><h2>პროექტის წაშლა</h2><button class="btn btn-danger" id="del">პროექტის წაშლა</button></section>') +
@@ -437,6 +438,7 @@
           var act = b.dataset.act;
           var ids = photos.map(function (x) { return x.id; });
           var i = ids.indexOf(pid);
+          if (act === 'detail' || act === 'undetail') return api('PUT', '/projects/' + p.id, { detail_photo_id: act === 'detail' ? pid : null }).then(function () { toast(act === 'detail' ? 'დეტალის ფოტო არჩეულია' : 'დეტალი მოხსნილია'); refreshPhotos(true); }).catch(function (e) { toast(e.message, true); });
           if (act === 'cover') return api('PUT', '/projects/' + p.id + '/cover', { photo_id: pid }).then(function () { toast('ყდა შეიცვალა'); refreshPhotos(true); }).catch(function (e) { toast(e.message, true); });
           if (act === 'left' || act === 'right') {
             var j = act === 'left' ? i - 1 : i + 1;
@@ -565,9 +567,9 @@
       '<section class="card"><h2>სახელოსნო</h2>' + field('business_name', 'სახელოსნოს სახელი', s) +
       imgField('logo_key', 'ლოგო', 'სასურველია კვადრატული.', s) + '</section>' +
       '<section class="card"><h2>მთავარი გვერდი</h2>' +
-      '<p class="hint">გარეკანზე ჩანს „შერჩეული პროექტების“ პირველი სამი პროექტი, იმავე თანმიმდევრობით (შეცვლა: პროექტები → შერჩეული პროექტები). ფოტოს რომელი ნაწილი ჩანდეს, ირჩევა თითოეული პროექტის გვერდზე, „ყდის ფოკუსში“.</p>' +
+      '<p class="hint">პირველ ეკრანზე ჩანს „შერჩეული პროექტების“ პირველი პროექტის ყდა (სასურველია ფართო, ჰორიზონტალური ფოტო). შემდეგი სამი პროექტი ჩანს „შესრულებულ პროექტებში“, ყდით და დეტალით. თანმიმდევრობა იცვლება: პროექტები → შერჩეული პროექტები.</p>' +
       field('hero_kicker', 'პატარა წარწერა სათაურის ზემოთ', s) +
-      field('hero_title', 'სათაური', s) + field('hero_text', 'აღწერა საძიებო სისტემებისა და გაზიარებისთვის', s, 'textarea') +
+      field('hero_title', 'სათაური', s) + field('hero_lead', 'მოკლე წინადადება სათაურის ქვეშ (მაგ., სლოგანი)', s) + field('hero_text', 'აღწერა საძიებო სისტემებისა და გაზიარებისთვის', s, 'textarea') +
       field('cta_title', 'ბოლო მოწვევის სათაური', s) + field('cta_text', 'ბოლო მოწვევის ტექსტი', s) + '</section>' +
       '<section class="card"><h2>კონტაქტი</h2><p class="hint">ცარიელი არხი საიტზე არ გამოჩნდება.</p>' +
       field('phone', 'ტელეფონი', s, 'tel', 'მაგ.: +995 5XX XX XX XX') + field('phone2', 'დამატებითი ტელეფონი', s, 'tel') +
